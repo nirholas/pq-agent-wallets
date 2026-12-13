@@ -1,0 +1,26 @@
+[profile.default]
+src = "src"
+test = "test"
+out = "/tmp/claude-1000/-home-nich/ca8030a3-d315-4146-a080-d1344aac10bb/scratchpad/forge-out"
+cache_path = "/tmp/claude-1000/-home-nich/ca8030a3-d315-4146-a080-d1344aac10bb/scratchpad/forge-cache"
+libs = ["lib", "../node_modules"]
+remappings = [
+  "forge-std/=lib/forge-std/src/",
+  "@account-abstraction/contracts/=../node_modules/@account-abstraction/contracts/",
+  "@openzeppelin/contracts/=../node_modules/@openzeppelin/contracts/",
+]
+# Matches the settings fireblocks-labs/evm-ml-dsa-verifier ships and measures with.
+solc_version = "0.8.30"
+evm_version = "osaka"
+optimizer = true
+optimizer_runs = 10000
+via_ir = true
+# Reproducible bytecode, so CREATE2 addresses match on every machine.
+bytecode_hash = "none"
+cbor_metadata = false
+# Tests sign with the same noble ML-DSA-44 code the browser uses (test/ffi/pq.mjs).
+ffi = true
+fs_permissions = [{ access = "read", path = "./helpers" }]
+
+[profile.default.fuzz]
+runs = 32
