@@ -21,7 +21,9 @@ const el = (tag, props = {}, ...children) => {
 };
 const short = (a) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const bnb = (wei, digits = 6) => {
-  const s = formatEther(BigInt(wei));
+  const v = BigInt(wei);
+  if (v > 0n && v < 10n ** BigInt(18 - digits)) return `<0.${"0".repeat(digits - 1)}1`;
+  const s = formatEther(v);
   const [i, f = ""] = s.split(".");
   const trimmed = f.slice(0, digits).replace(/0+$/, "");
   return trimmed ? `${i}.${trimmed}` : i;
@@ -61,7 +63,7 @@ const chainDef = defineChain({
   rpcUrls: { default: { http: [new URL("/rpc", location.href).href] } },
   blockExplorers: { default: { name: "Explorer", url: config.explorer } },
 });
-const client = createPublicClient({ chain: chainDef, transport: http(new URL("/rpc", location.href).href, { batch: true }) });
+const client = createPublicClient({ chain: chainDef, transport: http(new URL("/rpc", location.href).href, { batch: true }), pollingInterval: 1000 });
 const bundler = jsonRpc(new URL("/bundler", location.href).href);
 const deployment = { entryPoint: config.entryPoint, factory: config.factory };
 const explorer = {
@@ -229,7 +231,7 @@ function renderActivity() {
     let kind = o.creation ? "deploy" : payments.length ? "transfer" : "call";
     if (!o.success) kind = "failed";
     const what = el("span");
-    what.append(el("strong", {}, who));
+    what.append(el("strong", {}, who), " ", el("span", { class: "muted mono" }, short(o.sender)));
     if (o.creation) what.append(" deployed its post-quantum wallet");
     if (payments.length) {
       what.append(o.creation ? " and paid " : " paid ");
@@ -247,6 +249,23 @@ function renderActivity() {
   }
 }
 
+function svgIcon(d) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "13");
+  svg.setAttribute("height", "13");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", d);
+  path.setAttribute("fill", "none");
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-width", "2");
+  path.setAttribute("stroke-linejoin", "round");
+  svg.append(path);
+  return svg;
+}
+
 function copyButton(text) {
   return el("button", {
     class: "copy", title: "Copy", "aria-label": "Copy to clipboard",
@@ -254,7 +273,7 @@ function copyButton(text) {
       await navigator.clipboard.writeText(text);
       toast("Copied", "ok");
     },
-  }, "⧉");
+  }, svgIcon("M8 8h11v11H8zM5 16V5h11"));
 }
 
 function renderInspector() {
@@ -277,7 +296,7 @@ function renderInspector() {
     el("h3", {}, name),
     mine ? el("span", { class: `badge ${statusOf(mine).cls}` }, statusOf(mine).label) : el("span", { class: "badge deployed" }, "deployed"),
     el("span", { style: "flex:1" }),
-    el("button", { class: "copy", "aria-label": "Close details", onclick: () => select(null) }, "✕")));
+    el("button", { class: "copy", "aria-label": "Close details", onclick: () => select(null) }, svgIcon("M6 6l12 12M18 6L6 18"))));
 
   const kv = el("dl", { class: "kv" });
   const row = (k, v) => kv.append(el("dt", {}, k), el("dd", {}, v));
@@ -455,7 +474,9 @@ async function fundDialog(m) {
     closeDialog();
     try {
       setBusy(m.address, "Confirm the transfer in your wallet…");
-      const hash = await wallet.client.sendTransaction({ to: m.address, value });
+      // BSC prices gas with a legacy gasPrice; pass the network's current one rather than leave it to wallet heuristics.
+      const gasPrice = await client.getGasPrice();
+      const hash = await wallet.client.sendTransaction({ to: m.address, value, type: "legacy", gasPrice });
       setBusy(m.address, "Waiting for the funding transaction…");
       await client.waitForTransactionReceipt({ hash });
       toast(el("span", {}, `Funded ${m.name} with ${amount.value} BNB · `, el("a", { href: explorer.tx(hash), target: "_blank", rel: "noopener" }, "tx ↗")), "ok");
@@ -539,11 +560,22 @@ async function payDialog(from, presetTo) {
     ...state.mine.map((m) => [m.address, `${m.name} (yours)`]),
     ...state.world.filter((w) => !isMine(w.account)).map((w) => [w.account, w.name]),
   ];
-  const toSel = el("select", {},
-    recipients.map(([a, n]) => el("option", { value: a, selected: presetTo && a.toLowerCase() === presetTo.toLowerCase() }, `${n} · ${short(a)}`)),
-    state.wallet ? el("option", { value: state.wallet.address }, `Your connected wallet · ${short(state.wallet.address)}`) : null,
-    el("option", { value: "custom" }, "Another address…"));
+  const toSel = el("select");
   const custom = el("input", { placeholder: "0x…", hidden: true, autocomplete: "off", spellcheck: "false" });
+  const fillRecipients = () => {
+    const payer = fromSel.value.toLowerCase();
+    const keep = toSel.value;
+    toSel.replaceChildren(
+      ...recipients.filter(([a]) => a.toLowerCase() !== payer).map(([a, n]) => el("option", { value: a }, `${n} · ${short(a)}`)),
+      ...(state.wallet ? [el("option", { value: state.wallet.address }, `Your connected wallet · ${short(state.wallet.address)}`)] : []),
+      el("option", { value: "custom" }, "Another address…"));
+    const want = presetTo && presetTo.toLowerCase() !== payer ? presetTo : keep;
+    const match = [...toSel.options].find((o) => o.value.toLowerCase() === String(want).toLowerCase());
+    if (match) toSel.value = match.value;
+    custom.hidden = toSel.value !== "custom";
+  };
+  fillRecipients();
+  fromSel.addEventListener("change", fillRecipients);
   toSel.addEventListener("change", () => (custom.hidden = toSel.value !== "custom"));
   const amount = el("input", { type: "number", min: "0", step: "0.0001", value: "0.0001", inputmode: "decimal" });
   const err = el("p", { class: "muted", style: "margin:0" });

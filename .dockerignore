@@ -1,0 +1,9 @@
+.git
+node_modules
+contracts
+data
+web/dist
+deploy
+scripts
+*.env
+keys

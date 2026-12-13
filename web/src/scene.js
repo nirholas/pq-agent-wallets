@@ -45,10 +45,11 @@ export function createWorld({ canvas, labelRoot, onSelect }) {
   scene.fog = new THREE.Fog(0x070a10, 18, 46);
 
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
-  camera.position.set(0, 9.5, 15.5);
+  camera.position.set(0, 10.5, 18);
 
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(0, 0.8, 0);
+  // Aim slightly in front of the pylon so the bottom panel does not hide the near ring.
+  controls.target.set(0, 0.8, 2.4);
   controls.enableDamping = true;
   controls.minDistance = 6;
   controls.maxDistance = 34;
@@ -235,7 +236,7 @@ export function createWorld({ canvas, labelRoot, onSelect }) {
     if (e) {
       controls.autoRotate = false;
       focus.from.copy(controls.target);
-      focus.to.set(e.target.x * 0.6, 0.8, e.target.z * 0.6);
+      focus.to.set(e.target.x * 0.6, 0.8, e.target.z * 0.6 + 2.4);
       focus.t = 0;
     }
   }
@@ -335,10 +336,12 @@ export function createWorld({ canvas, labelRoot, onSelect }) {
   window.addEventListener("resize", resize);
   resize();
 
-  const clock = new THREE.Clock();
+  const timer = new THREE.Timer();
+  timer.connect(document);
   renderer.setAnimationLoop(() => {
-    const dt = Math.min(clock.getDelta(), 0.05);
-    const time = clock.elapsedTime;
+    timer.update();
+    const dt = Math.min(timer.getDelta(), 0.05);
+    const time = timer.getElapsed();
     core.rotation.y += dt * 0.6;
     core.position.y = 2.6 + (reduceMotion ? 0 : Math.sin(time * 1.4) * 0.12);
     for (const a of agents.values()) {
