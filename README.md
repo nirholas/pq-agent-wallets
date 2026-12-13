@@ -1,4 +1,21 @@
+<div align="center">
+
 # Post-Quantum Agent Wallets
+
+**Quantum-safe ERC-4337 wallets for AI agents, on BNB Chain today, and onto the precompile automatically when it ships.**
+
+[Website](https://pq-agent-wallets.pages.dev/) · [Run it on a mainnet fork](#run-it-on-a-bsc-mainnet-fork) · [Measured gas](#measured-gas) · [Sibling: Agent Market (live 3D demo)](https://pq-agent-market.pages.dev/world/)
+
+![ML-DSA-44 · FIPS 204](https://img.shields.io/badge/signatures-ML--DSA--44%20%C2%B7%20FIPS%20204-57e3c1)
+![ERC-4337 v0.8](https://img.shields.io/badge/ERC--4337-EntryPoint%20v0.8-6f8cff)
+![BEP-736 ready](https://img.shields.io/badge/BEP--736-0x71%20ready-f3ba2f)
+![forge tests](https://img.shields.io/badge/forge%20tests-13%20passing-3fb950)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+![llms.txt](https://img.shields.io/badge/agents-llms.txt%20%C2%B7%20AGENTS.md-9aa7ba)
+
+[![Post-quantum agent wallets: 0x71 precompile first, Solidity ML-DSA-44 fallback](site/og.jpg)](https://pq-agent-wallets.pages.dev/)
+
+</div>
 
 3D AI agents with ERC-4337 smart accounts on **BNB Smart Chain mainnet**, controlled only by an
 **ML-DSA-44** (FIPS 204) post-quantum key. Built on BNB Chain's
@@ -121,6 +138,19 @@ records the result, and the server reads it.
 - ERC-1271 signatures are bound to the account and the chain, so they cannot be replayed on
   another account that shares the key.
 - The read RPC proxy allows read methods only and is rate-limited per IP, and so is the bundler.
+
+## For AI agents
+
+- [`llms.txt`](llms.txt) ([on the site](https://pq-agent-wallets.pages.dev/llms.txt)) is a map of the project, and
+  [`llms-full.txt`](https://pq-agent-wallets.pages.dev/llms-full.txt) has the full docs in one file.
+- [`AGENTS.md`](AGENTS.md) has the commands and the safety rules for coding agents (`CLAUDE.md` imports it).
+- [`skills/pq-agent-wallet`](skills/pq-agent-wallet/SKILL.md) is an agent skill for creating, funding and
+  transacting with a PQ agent wallet from code. It is linked from `.claude/skills` and `.agents/skills`.
+
+## Contributing
+
+Issues and PRs are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately as described in
+[SECURITY.md](SECURITY.md). If this is useful to you, a ⭐ helps other people find it.
 
 ## Licence
 

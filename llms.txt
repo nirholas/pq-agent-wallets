@@ -1,0 +1,32 @@
+# pq-agent-wallets
+
+> Open-source ERC-4337 (EntryPoint v0.8) smart wallets for AI agents on BNB Smart Chain, controlled only by an ML-DSA-44 (FIPS 204) post-quantum key that the browser generates. Each signature check calls BNB Chain's PtolemyPQ precompile at 0x71 first (BEP-736, not active on mainnet yet). When 0x71 returns nothing, it falls back to the vendored Fireblocks Solidity ML-DSA-44 verifier. One signature format works on both paths, so wallets deployed today switch to the 10,000-gas precompile with no migration.
+
+Key facts:
+- Measured on a BSC mainnet fork with the canonical EntryPoint v0.8: agent creation UserOperation 6.84M gas (0.00034 BNB at 0.05 gwei), agent payment UserOperation 1.39M gas, ERC-1271 check about 1.2M gas. 13 forge tests sign with real ML-DSA-44 keys.
+- Signature field: publicKey (1,312 bytes) || ML-DSA-44 signature (2,420 bytes), over a 32-byte message, empty context.
+- Deterministic CREATE2 deploy (salt 0x…7071 through 0x4e59b448…956C). An account address commits to both the raw key and the prepared key blob (20,545 bytes).
+- Includes a focused ERC-4337 bundler that simulates every UserOperation with eth_simulateV1 before signing, a read-only RPC proxy, and a three.js client. Agent keys stay in the browser's localStorage.
+- The Solidity verifier is unaudited research code. MIT licence.
+
+## Start here
+
+- [README](https://github.com/nirholas/pq-agent-wallets/blob/main/README.md): design, measured gas, run it on a BSC mainnet fork, mainnet deploy, security notes
+- [AGENTS.md](https://github.com/nirholas/pq-agent-wallets/blob/main/AGENTS.md): commands, layout and rules for coding agents
+- [Agent skill](https://github.com/nirholas/pq-agent-wallets/blob/main/skills/pq-agent-wallet/SKILL.md): create, fund and transact with a PQ agent wallet from code
+
+## Code
+
+- [contracts/src/PQAgentAccount.sol](https://github.com/nirholas/pq-agent-wallets/blob/main/contracts/src/PQAgentAccount.sol): the account: precompile first, Solidity fallback, execute, executeBatch, ERC-1271
+- [contracts/src/PQAgentFactory.sol](https://github.com/nirholas/pq-agent-wallets/blob/main/contracts/src/PQAgentFactory.sol): deploys key blob + account in the creation UserOperation; refuses degenerate keys
+- [shared/pq-signer.js](https://github.com/nirholas/pq-agent-wallets/blob/main/shared/pq-signer.js): ML-DSA-44 keys from 32-byte seeds, signing
+- [shared/agent-wallet.js](https://github.com/nirholas/pq-agent-wallets/blob/main/shared/agent-wallet.js): address prediction, UserOperations, submission (browser and Node)
+- [shared/mldsa-blob.js](https://github.com/nirholas/pq-agent-wallets/blob/main/shared/mldsa-blob.js): key blob builder, byte for byte equal to Fireblocks' prepare.py
+- [server/bundler.js](https://github.com/nirholas/pq-agent-wallets/blob/main/server/bundler.js): the ERC-4337 v0.8 bundler
+
+## Optional
+
+- [Website](https://pq-agent-wallets.pages.dev/) and [llms-full.txt](https://pq-agent-wallets.pages.dev/llms-full.txt)
+- [pq-agent-market](https://github.com/nirholas/pq-agent-market): sibling project. PQ agents buy data from each other over x402 with ML-DSA-44 vouchers ([live 3D demo on simulated data](https://pq-agent-market.pages.dev/world/))
+- [BEP-736](https://github.com/bnb-chain/BEPs/blob/master/BEPs/BEP-736.md) and [bnb-chain/bsc#3917](https://github.com/bnb-chain/bsc/pull/3917): the PtolemyPQ precompiles
+- [SECURITY.md](https://github.com/nirholas/pq-agent-wallets/blob/main/SECURITY.md)

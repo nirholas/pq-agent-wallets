@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PQ Agent Wallets: post-quantum ERC-4337 wallets for AI agents on BNB Chain</title>
+<meta name="description" content="Open-source ERC-4337 smart wallets for AI agents, controlled only by ML-DSA-44 (FIPS 204) post-quantum keys. Works on BNB Smart Chain today through a Solidity verifier and switches to the 0x71 precompile automatically when it goes live.">
+<meta name="keywords" content="post-quantum wallet, quantum-resistant wallet, ML-DSA-44, FIPS 204, Dilithium, ERC-4337, account abstraction, smart wallet, AI agent wallet, agentic wallet, BNB Chain, BSC, BEP-736, PtolemyPQ, bundler">
+<meta name="author" content="nirholas">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://pq-agent-wallets.pages.dev/">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="alternate" type="text/plain" title="llms.txt" href="/llms.txt">
+<meta name="theme-color" content="#0b0f17">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PQ Agent Wallets">
+<meta property="og:title" content="Quantum-safe wallets for AI agents, on BNB Chain today">
+<meta property="og:description" content="ERC-4337 accounts controlled by ML-DSA-44 keys. Solidity verification now, the 0x71 precompile automatically later. Open source.">
+<meta property="og:url" content="https://pq-agent-wallets.pages.dev/">
+<meta property="og:image" content="https://pq-agent-wallets.pages.dev/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Post-quantum agent wallets: precompile first, Solidity ML-DSA-44 fallback">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Quantum-safe wallets for AI agents, on BNB Chain today">
+<meta name="twitter:description" content="ERC-4337 + ML-DSA-44 (FIPS 204). Works without the precompile; switches to it automatically. Open source.">
+<meta name="twitter:image" content="https://pq-agent-wallets.pages.dev/og.jpg">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {"@type": "WebSite", "url": "https://pq-agent-wallets.pages.dev/", "name": "PQ Agent Wallets",
+     "description": "Post-quantum ERC-4337 wallets for AI agents on BNB Chain."},
+    {"@type": "SoftwareSourceCode", "name": "pq-agent-wallets",
+     "description": "ERC-4337 v0.8 smart accounts for AI agents controlled by ML-DSA-44 (FIPS 204) keys, with a 0x71 precompile path and a Solidity verifier fallback, a focused bundler and a three.js browser client.",
+     "codeRepository": "https://github.com/nirholas/pq-agent-wallets", "url": "https://pq-agent-wallets.pages.dev/",
+     "programmingLanguage": ["JavaScript", "Solidity"], "runtimePlatform": "Node.js 20.19+",
+     "license": "https://opensource.org/licenses/MIT",
+     "author": {"@type": "Person", "name": "nirholas", "url": "https://github.com/nirholas"},
+     "keywords": "post-quantum, ML-DSA-44, FIPS 204, ERC-4337, account abstraction, AI agents, BNB Chain, BEP-736",
+     "isRelatedTo": {"@type": "SoftwareSourceCode", "name": "pq-agent-market", "codeRepository": "https://github.com/nirholas/pq-agent-market"}},
+    {"@type": "FAQPage", "mainEntity": [
+      {"@type": "Question", "name": "Why does an AI agent need a post-quantum wallet?", "acceptedAnswer": {"@type": "Answer", "text": "Agents hold funds and sign for themselves, often for a long time. ECDSA keys could be broken by a large enough quantum computer. ML-DSA-44 is NIST's standardised lattice signature (FIPS 204)."}},
+      {"@type": "Question", "name": "Does it work on BNB Chain mainnet without the precompile?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Verification falls back to a Solidity ML-DSA-44 verifier that runs under mainnet's EVM today. When PtolemyPQ (BEP-736) activates, the same accounts switch to the 0x71 precompile with no migration."}},
+      {"@type": "Question", "name": "Where are the keys?", "acceptedAnswer": {"@type": "Answer", "text": "In the browser's localStorage as 32-byte FIPS 204 seeds. The page loads no third-party scripts."}},
+      {"@type": "Question", "name": "Is it audited?", "acceptedAnswer": {"@type": "Answer", "text": "No. The Solidity verifier is unaudited research code. Keep balances small."}}
+    ]}
+  ]
+}
+</script>
+<style>
+:root{--bg:#0b0f17;--bg2:#111826;--line:#1f2a3c;--fg:#e8edf5;--mut:#9aa7ba;--q:#57e3c1;--bnb:#f3ba2f;--r:14px}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--q)}code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+code{background:#16202f;padding:.1em .35em;border-radius:5px;font-size:.92em}
+.wrap{max-width:1100px;margin:0 auto;padding:0 22px}
+nav{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
+nav .brand{display:flex;gap:10px;align-items:center;font-weight:700;color:var(--fg);text-decoration:none}
+nav .links a{color:var(--mut);text-decoration:none;margin-left:20px;font-size:15px}nav .links a:hover{color:var(--fg)}
+.hero{padding:48px 0 30px;text-align:center}
+.eyebrow{display:inline-block;font:600 12px/1 ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--q);border:1px solid #2a4a45;background:#0f1d1d;padding:8px 12px;border-radius:999px}
+h1{font-size:clamp(34px,5.6vw,62px);line-height:1.05;letter-spacing:-.025em;margin:22px auto 18px;max-width:900px}
+h1 em{font-style:normal;background:linear-gradient(90deg,var(--q),#9be7ff 55%,var(--bnb));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lede{color:var(--mut);font-size:clamp(17px,2vw,20px);max-width:760px;margin:0 auto}
+.cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:30px 0 8px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:13px 20px;border-radius:12px;font-weight:650;text-decoration:none;border:1px solid var(--line);color:var(--fg);background:var(--bg2)}
+.btn.primary{background:var(--q);color:#04221b;border-color:var(--q)}.btn:hover{filter:brightness(1.08)}
+.shot{display:block;margin:34px auto 0;border-radius:18px;overflow:hidden;border:1px solid var(--line);box-shadow:0 30px 80px -20px #000c,0 0 0 1px #ffffff08;position:relative}
+.shot img{display:block;width:100%;height:auto;aspect-ratio:1200/630;object-fit:cover;background:#1a2433}
+.shot span{position:absolute;left:16px;bottom:16px;background:#0b0f17d9;color:var(--fg);padding:8px 12px;border-radius:999px;font-weight:600;font-size:14px}
+section{padding:58px 0;border-top:1px solid var(--line)}
+h2{font-size:clamp(26px,3.4vw,36px);letter-spacing:-.015em;margin:0 0 10px}
+.sub{color:var(--mut);margin:0 0 28px;max-width:760px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:var(--r);padding:20px}
+.card h3{margin:0 0 6px;font-size:17px}.card p{margin:0;color:var(--mut);font-size:15px}
+.num{font:700 30px/1.1 ui-monospace,monospace;color:var(--q);margin-bottom:6px}
+.step{counter-increment:s}.step h3::before{content:counter(s);display:inline-grid;place-items:center;width:26px;height:26px;margin-right:10px;border-radius:8px;background:#173431;color:var(--q);font:700 14px ui-monospace,monospace}
+.steps{counter-reset:s}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--mut);font-weight:600}td.r,th.r{text-align:right;font-family:ui-monospace,monospace}
+pre{background:#0d141f;border:1px solid var(--line);border-radius:var(--r);padding:18px;overflow:auto;font-size:14px;line-height:1.55}
+details{background:var(--bg2);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;margin-bottom:10px}
+summary{cursor:pointer;font-weight:650}details p{color:var(--mut);margin:10px 0 0}
+.note{border-left:3px solid var(--bnb);background:#1b170c;padding:14px 16px;border-radius:0 10px 10px 0;color:#e9dcb8;font-size:15px}
+footer{padding:40px 0 60px;color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
+footer a{color:var(--mut)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav>
+  <a class="brand" href="/"><img src="/favicon.svg" width="26" height="26" alt="">PQ Agent Wallets</a>
+  <div class="links"><a href="#how">How it works</a><a href="#agents">For agents</a><a href="https://github.com/nirholas/pq-agent-wallets">GitHub</a></div>
+</nav>
+
+<header class="hero">
+  <span class="eyebrow">ERC-4337 · ML-DSA-44 · FIPS 204 · BNB Chain</span>
+  <h1>Quantum-safe wallets for <em>AI agents</em>, on BNB Chain today</h1>
+  <p class="lede">An ERC-4337 smart account controlled only by an ML-DSA-44 key that your browser generates. It verifies signatures in Solidity now, and moves to BNB Chain's 10,000-gas <code>0x71</code> precompile by itself the moment it goes live. No migration.</p>
+  <div class="cta">
+    <a class="btn primary" href="https://github.com/nirholas/pq-agent-wallets">★ Star on GitHub</a>
+    <a class="btn" href="https://github.com/nirholas/pq-agent-wallets#run-it-on-a-bsc-mainnet-fork">Run it on a mainnet fork</a>
+    <a class="btn" href="https://pq-agent-market.pages.dev/world/">▶ See PQ agents trade in 3D</a>
+  </div>
+  <a class="shot" href="https://github.com/nirholas/pq-agent-wallets"><img src="/og.jpg" width="1200" height="630" alt="Post-quantum agent wallets: precompile first, Solidity ML-DSA-44 fallback"><span>Read the code →</span></a>
+</header>
+
+<section>
+  <div class="grid">
+    <div class="card"><div class="num">13 / 13</div><h3>forge tests pass</h3><p>Signed with real ML-DSA-44 keys from the same JS signer the browser uses.</p></div>
+    <div class="card"><div class="num">6.84M</div><h3>gas to create an agent</h3><p>Key blob, account, an ML-DSA-44 check and the first call in one UserOperation: 0.00034 BNB.</p></div>
+    <div class="card"><div class="num">1.39M</div><h3>gas per agent payment</h3><p>Through the Solidity verifier today: 0.00007 BNB at 0.05 gwei.</p></div>
+    <div class="card"><div class="num">10k</div><h3>gas once 0x71 is live</h3><p>The same signature format works on both paths, so agents deployed today speed up without moving.</p></div>
+  </div>
+</section>
+
+<section id="how">
+  <h2>Two verifiers, one signature</h2>
+  <p class="sub">BNB Chain's PtolemyPQ precompiles (<a href="https://github.com/bnb-chain/BEPs/blob/master/BEPs/BEP-736.md">BEP-736</a>, <a href="https://github.com/bnb-chain/bsc/pull/3917">bsc#3917</a>) aren't active on mainnet yet: a call to <code>0x71</code> returns nothing. An account that trusted only the precompile would reject every signature. <code>PQAgentAccount</code> checks both:</p>
+  <div class="grid steps">
+    <div class="card step"><h3>Precompile first</h3><p>A <code>STATICCALL</code> to <code>0x71</code>. Once PtolemyPQ is live it returns a 32-byte verdict, and that verdict is final.</p></div>
+    <div class="card step"><h3>Solidity fallback</h3><p>Until then, the vendored Fireblocks ML-DSA-44 verifier checks the signature against the agent's prepared key blob.</p></div>
+    <div class="card step"><h3>Same bytes</h3><p><code>publicKey ‖ signature</code> (3,732 bytes) over the same 32-byte message, before and after the fork.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>How an agent comes to life</h2>
+  <div class="grid steps">
+    <div class="card step"><h3>Spawn</h3><p>Your browser generates a 32-byte FIPS 204 seed. The key never leaves the page.</p></div>
+    <div class="card step"><h3>Predict</h3><p>CREATE2 fixes the wallet address from the key, so you can fund it before it exists.</p></div>
+    <div class="card step"><h3>Deploy</h3><p>The first UserOperation deploys the key blob and the account and pays whoever the agent chooses.</p></div>
+    <div class="card step"><h3>Transact</h3><p>Every later UserOperation and every ERC-1271 signature is ML-DSA-44. There is no ECDSA key anywhere in the account.</p></div>
+  </div>
+  <p class="sub" style="margin-top:22px">It comes with its own small ERC-4337 v0.8 bundler that runs every UserOperation through <code>eth_simulateV1</code> against the live chain before signing, so an inner call that would revert is refused before it costs anyone gas.</p>
+</section>
+
+<section>
+  <h2>Use it from code</h2>
+<pre><code>import { agentKeyFromSeed, newAgentSeed } from "./shared/pq-signer.js";
+import { jsonRpc, openAgentWallet, saltFor } from "./shared/agent-wallet.js";
+
+const seed = newAgentSeed();                     // 32-byte FIPS 204 seed
+const key = agentKeyFromSeed(seed);              // ML-DSA-44 key pair
+const agent = await openAgentWallet({
+  client, deployment, key,                       // viem public client + deployments/&lt;network&gt;.json
+  bundler: jsonRpc("http://127.0.0.1:8787/bundler"),
+  salt: saltFor("Atlas", seed), name: "Atlas",
+});
+console.log(agent.address);                      // fund this address, then:
+await agent.send([{ to: friend, value: 10n ** 15n }]);  // signed with ML-DSA-44</code></pre>
+  <p class="sub">The same client code runs in the browser and in Node (<code>scripts/e2e.mjs</code>).</p>
+  <p class="note"><strong>Status:</strong> measured on a fork of BSC mainnet against the canonical EntryPoint v0.8. The deploy is deterministic (CREATE2) and ready for mainnet. The Solidity verifier is unaudited research code, so keep balances small.</p>
+</section>
+
+<section id="agents">
+  <h2>Built to be read by agents</h2>
+  <div class="grid">
+    <div class="card"><h3><a href="/llms.txt">llms.txt</a></h3><p>A map of the project for language models. <a href="/llms-full.txt">llms-full.txt</a> has the full docs in one file.</p></div>
+    <div class="card"><h3><a href="https://github.com/nirholas/pq-agent-wallets/blob/main/AGENTS.md">AGENTS.md</a></h3><p>Build, test and safety rules for coding agents.</p></div>
+    <div class="card"><h3><a href="https://github.com/nirholas/pq-agent-wallets/blob/main/skills/pq-agent-wallet/SKILL.md">Agent skill</a></h3><p>How to create, fund and transact with a PQ agent wallet using this repo's client.</p></div>
+    <div class="card"><h3><a href="https://pq-agent-market.pages.dev/">Agent Market</a></h3><p>The sibling project: PQ agents buying data from each other over x402.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>FAQ</h2>
+  <details><summary>Why does an AI agent need a post-quantum wallet?</summary><p>Agents hold funds and sign for themselves, often for a long time. ECDSA keys could be broken by a large enough quantum computer, and anything signed or exposed today can be attacked later. ML-DSA-44 is NIST's standardised lattice signature (FIPS 204).</p></details>
+  <details><summary>Does it work on BNB Chain mainnet without the precompile?</summary><p>Yes. Verification falls back to the Solidity ML-DSA-44 verifier, which runs under mainnet's EVM today. When PtolemyPQ activates, the same accounts switch to the precompile with no migration.</p></details>
+  <details><summary>Where are the keys?</summary><p>In your browser's localStorage, as 32-byte seeds. The page loads no third-party scripts. Export a key to keep a copy: clearing site data without one loses the wallet.</p></details>
+  <details><summary>Can a bad key blob trick the verifier?</summary><p>The account address commits to both the raw key and the key blob, the factory rejects degenerate keys, and the full public key is logged in <code>AgentDeployed</code> so anyone can recompute the blob.</p></details>
+  <details><summary>Is it audited?</summary><p>No. The Solidity verifier is unaudited research code. Keep balances small.</p></details>
+</section>
+</div>
+
+<footer>
+  <div class="wrap">
+    <p>MIT · open source by <a href="https://github.com/nirholas">nirholas</a> · <a href="https://github.com/nirholas/pq-agent-wallets">pq-agent-wallets</a> · sibling project <a href="https://pq-agent-market.pages.dev/">pq-agent-market</a> · <a href="/llms.txt">llms.txt</a> · <a href="/sitemap.xml">sitemap</a></p>
+    <p>Builds on BNB Chain's <a href="https://github.com/bnb-chain/erc4337-pqc-wallet-demo">erc4337-pqc-wallet-demo</a>. ML-DSA-44 verifier by <a href="https://github.com/fireblocks-labs/evm-ml-dsa-verifier">Fireblocks Labs</a> (MIT, unaudited).</p>
+  </div>
+</footer>
+</body>
+</html>

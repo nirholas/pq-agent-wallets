@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "pq-agent-wallets: post-quantum ERC-4337 wallets for AI agents on BNB Smart Chain"
+type: software
+license: MIT
+authors:
+  - alias: nirholas
+    website: "https://github.com/nirholas"
+repository-code: "https://github.com/nirholas/pq-agent-wallets"
+url: "https://pq-agent-wallets.pages.dev/"
+abstract: >-
+  ERC-4337 v0.8 smart accounts for AI agents, controlled only by ML-DSA-44 (FIPS 204) keys.
+  Each signature check tries BNB Chain's PtolemyPQ precompile (0x71, BEP-736) first and falls
+  back to a Solidity ML-DSA-44 verifier, so the accounts work today and switch to the
+  precompile without migration.
+keywords:
+  - post-quantum cryptography
+  - ML-DSA
+  - FIPS 204
+  - ERC-4337
+  - account abstraction
+  - AI agents
+  - BNB Smart Chain
+  - BEP-736
+date-released: "2026-12-13"
