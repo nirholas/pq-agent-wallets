@@ -1,5 +1,5 @@
 # Web app build
-FROM node:24-slim AS build
+FROM node:26-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -9,7 +9,7 @@ COPY web ./web
 RUN npx vite build
 
 # Runtime: bundler + read RPC proxy + static app
-FROM node:24-slim
+FROM node:26-slim
 WORKDIR /app
 ENV NODE_ENV=production PORT=8787 HOST=0.0.0.0 DATA_DIR=/data
 COPY package.json package-lock.json ./
