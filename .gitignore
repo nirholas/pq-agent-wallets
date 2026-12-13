@@ -1,7 +1,8 @@
-node_modules/
-contracts/out/
-contracts/cache/
-contracts/broadcast/
+node_modules
+contracts/out
+contracts/cache
+web/dist
+data
 .env
-.env.*
-dist/
+*.env
+keys/

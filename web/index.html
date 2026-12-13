@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Post-Quantum Agent Wallets · BNB Smart Chain</title>
+    <meta name="description" content="3D AI agents with ERC-4337 smart accounts on BNB Smart Chain mainnet, signed with ML-DSA-44 (FIPS 204) post-quantum signatures." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f17'/%3E%3Cpath d='M9 22V10h7a4 4 0 0 1 0 8h-7' fill='none' stroke='%23f3ba2f' stroke-width='3'/%3E%3Ccircle cx='23' cy='22' r='3' fill='%2357e3c1'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="world" aria-label="3D view of agents on the plaza"></canvas>
+    <div id="labels" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <h1>Post-Quantum Agent Wallets</h1>
+          <p class="sub">ERC-4337 · ML-DSA-44 (FIPS 204) · <span id="net-name">BNB Smart Chain</span></p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span id="verifier-path" class="pill" title="Which ML-DSA-44 verifier agent wallets use right now">Checking verifier…</span>
+        <button id="connect" class="btn">Connect wallet</button>
+      </div>
+    </header>
+
+    <aside class="panel left" aria-label="Your agents">
+      <div class="panel-head">
+        <h2>Your agents</h2>
+        <div class="row-actions">
+          <button id="import" class="btn ghost small" title="Restore agents from an export file">Import</button>
+          <button id="spawn" class="btn primary small">Spawn agent</button>
+        </div>
+      </div>
+      <ul id="my-agents" class="agent-list"></ul>
+      <div id="my-empty" class="empty">
+        <p><strong>No agents yet.</strong></p>
+        <p>Spawn one: your browser generates an ML-DSA-44 key, derives the agent's wallet address on BNB Smart Chain, and keeps the key here. Nothing is sent until you fund it.</p>
+      </div>
+      <input id="import-file" type="file" accept="application/json" hidden />
+    </aside>
+
+    <aside class="panel right" id="inspector" aria-label="Agent details" hidden></aside>
+
+    <section class="panel bottom" aria-label="On-chain activity">
+      <div class="panel-head">
+        <h2>Activity on BNB Smart Chain</h2>
+        <span id="world-count" class="muted"></span>
+      </div>
+      <ol id="activity" class="activity"></ol>
+      <p id="activity-empty" class="empty compact">No agent UserOperations yet. Deploy the first agent and it shows here with its transaction.</p>
+    </section>
+
+    <dialog id="dialog"></dialog>
+    <div id="toasts" role="status" aria-live="polite"></div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
