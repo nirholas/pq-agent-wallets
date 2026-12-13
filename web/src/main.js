@@ -97,11 +97,20 @@ const isMine = (a) => state.mine.some((m) => m.address.toLowerCase() === a.toLow
 const mineEntry = (a) => state.mine.find((m) => m.address.toLowerCase() === a.toLowerCase());
 const nameOf = (a) => mineEntry(a)?.name ?? state.world.find((w) => w.account.toLowerCase() === a.toLowerCase())?.name ?? null;
 
-const world = createWorld({
-  canvas: $("#world"),
-  labelRoot: $("#labels"),
-  onSelect: (address) => select(address),
-});
+// Without WebGL the panels still work; the plaza is replaced by a notice.
+function createFlatWorld() {
+  $("#world").replaceWith(el("div", { id: "world", class: "no-webgl" },
+    el("p", {}, "3D view unavailable: this browser has WebGL turned off. Agents, payments and signatures below work as normal.")));
+  const noop = () => {};
+  return { upsert: noop, remove: noop, select: noop, payment: noop, beam: noop };
+}
+let world;
+try {
+  world = createWorld({ canvas: $("#world"), labelRoot: $("#labels"), onSelect: (address) => select(address) });
+} catch (e) {
+  console.info(`3D view disabled: ${e.message}`);
+  world = createFlatWorld();
+}
 
 async function walletFor(entry) {
   const key = entry.address.toLowerCase();
