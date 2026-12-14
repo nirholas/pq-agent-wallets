@@ -47,6 +47,7 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 - [server] e35f982: A10 (store views cached until a write); `eth_getUserOperationByHash` input validation.
 - [server] f6e88bd: a failed store write after submission no longer errors a submitted op; one-time log warning when proxy headers arrive with TRUST_PROXY unset.
 - [server] 5b18381: on start the bundler resumes receipt tracking for ops submitted before a restart, so their outcome and `AgentDeployed` agents still reach `/api/agents` and the world view. Test + server smoke with an existing data dir.
+- [server] 05c5546: executor signs locally and the bundler sends raw bytes (tx hash known up front, "already known" = submitted, used nonces skipped, own nonce memory 30 s); dropped txs recorded as dropped; agents whose bundles revert on chain after passing simulation are paused 10 min. 6 tests.
 
 ## Verified
 - [docs] Static site check (scripts in the session scratchpad): every page has one h1, a title and a description; JSON-LD parses; no missing alt text; 0 broken internal links. Markdown: 0 broken relative links in 14 files, 0 broken README anchors.
@@ -59,6 +60,7 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 - [server] Docker: image built from `git archive HEAD` (what a fresh clone has), `/` 200, `/api/config` OK, `docker stop` → "drained; bye".
 - [server] Local smoke: `/` 200 with the CSP header, malformed path 400, `/healthz` 503 when the chain is unreachable, SIGTERM drains. Built bundle has no eval / `new Function` and only one same-origin module script, so the CSP fits.
 - [server] BSC mainnet fork (anvil over publicnode, block 139350734): `deploy.mjs` to the deterministic addresses, fixed server, `scripts/e2e.mjs` end to end. 2 creation ops (6.88M, 6.85M gas) and 2 payments (1.40M each) accepted and mined. Fresh bundler key netted +537,852 wei over the 4 ops: each op repaid at least its transaction cost.
+- [server] Re-ran the fork e2e after 05c5546 (raw signing): 4 bundles at bundler nonces 0–3, all mined; bundler net +8,457,296,077 wei. JS tests 60/60.
 
 ## Failed
 - [server] First fork run used anvil key 1 as the bundler and lost 431,018,927 wei (exactly the 4 tx costs): 0x7099…79C8 carries EIP-7702 sweeper code on BSC mainnet, so EntryPoint's repayments were swept. Fork artifact, not a code bug; README now uses a fresh key (e1bfc59).
@@ -88,9 +90,6 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 - [docs] (med/med) More translated READMEs (ja, ko, es) after the zh-CN summary proves useful; keep them summaries so they don't drift.
 - [docs] (low/low) Social preview at GitHub's 1280×640 (the current card is 1200×630, which GitHub accepts).
 - [docs] (low/low) Link checker + markdown lint in CI once Actions billing is fixed.
-- [server] (med/low) Local nonce tracking for the executor (viem nonceManager) so a lagging fallback RPC can't return a stale pending nonce.
-- [server] (low/low) Resumed receipt tracking waits up to 180 s for long-dropped txs on every restart; mark ops with no receipt after an hour as dropped.
-- [server] (low/med) Reputation/backoff for senders whose ops pass simulation but fail on chain.
 - [server] (low/low) JSONL compaction for data/; /metrics (submitted, rejected by reason, bundler balance) if you want monitoring.
 
 ## Ideas for other repos
