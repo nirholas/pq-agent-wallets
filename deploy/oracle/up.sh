@@ -4,7 +4,8 @@
 # Layout: /opt/pq-agents/{src,data,app.env}. app.env holds BUNDLER_PRIVATE_KEY=0x... (chmod 600)
 # and optionally BSC_RPC_URLS. The container joins the Docker network the Cloudflare
 # tunnel connector runs on (NETWORK_NAME, default three-ws) and is reached as
-# http://pq-agents:8787. No inbound ports are opened.
+# http://pq-agents:8787. No inbound ports are opened. TRUST_PROXY=cloudflare makes the
+# server rate-limit by CF-Connecting-IP, which only the tunnel can set.
 set -euo pipefail
 ROOT=/opt/pq-agents
 REF="${1:-main}"
@@ -25,6 +26,7 @@ docker rm -f pq-agents >/dev/null 2>&1 || true
 docker run -d --name pq-agents --restart unless-stopped \
   --network "$NETWORK_NAME" --memory 512m \
   --env-file "$ROOT/app.env" -e NETWORK=bsc-mainnet \
+  -e TRUST_PROXY=cloudflare \
   -v "$ROOT/data:/data" \
   "pq-agents:$COMMIT"
 
