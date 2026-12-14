@@ -20,7 +20,9 @@ server is a small bundler plus a read-only RPC proxy and the static three.js app
 | `contracts/helpers` | the Keccak-f[1600] helper runtime the verifier checks by `EXTCODEHASH` |
 | `contracts/test` | forge tests; `test/ffi/pq.mjs` signs with the same JS signer as the browser |
 | `shared/` | `pq-signer.js`, `mldsa-blob.js`, `agent-wallet.js`, `abi.js` (browser and Node) |
-| `server/` | `bundler.js`, `index.js` (HTTP, RPC proxy, API), `config.js`, `store.js` |
+| `server/` | `app.js` (HTTP layer: RPC proxy, API, static, CSP), `bundler.js`, `config.js` (env, fails fast), `store.js`, `index.js` (entry) |
+| `test/` | offline server tests (`node:test`): app, bundler, config |
+| `deployments/` | `<network>.json` deployment records; `test-fixture.json` for tests; see its README |
 | `web/` | three.js client, built with Vite |
 | `scripts/` | `deploy.mjs`, `e2e.mjs`, `check-blob.mjs`, `check-abi.mjs`, `precompile-vector.mjs`, `build-site.mjs` |
 | `bsc/` | Go test showing the bsc#3917 precompile accepts this repo's signatures |
@@ -30,10 +32,13 @@ server is a small bundler plus a read-only RPC proxy and the static three.js app
 
 ```bash
 npm ci && git submodule update --init
+npm run test:server                               # 31 offline server tests (node:test)
 (cd contracts && forge build && forge test -vv)   # 13 tests, real ML-DSA-44 over FFI
-node scripts/check-blob.mjs <evm-ml-dsa-verifier checkout>   # blob builder == prepare.py (checkout at UPSTREAM_COMMIT)
+npm test                                          # server + contract tests
+npm run test:blob                                 # blob builder == vendored prepare.py on 10 keys (python3, no network)
 node scripts/check-abi.mjs                        # shared/abi.js matches the compiled contracts
 npm run build                                     # web client -> web/dist
+cp .env.example .env   # then set BUNDLER_PRIVATE_KEY; all settings are documented there
 NETWORK=bsc-fork BUNDLER_PRIVATE_KEY=0x… node server/index.js
 node scripts/build-site.mjs /tmp/site             # static public site
 ```
@@ -55,6 +60,8 @@ Needs Node 20.19+ and Foundry.
 - **One signature format for both paths:** `publicKey || signature`, pure ML-DSA-44, empty
   context, 32-byte message. Don't change it without changing both verifier paths and the tests.
 - **The verifier is unaudited.** Never describe it as audited or production-grade.
+- Behind a proxy, set `TRUST_PROXY` (`cloudflare` or `xff`) only when that proxy sets the client-IP
+  header; otherwise the rate limits use the socket address. Never trust those headers by default.
 - The client loads no third-party scripts. Keep it that way: agent keys live in its localStorage.
 
 ## Style

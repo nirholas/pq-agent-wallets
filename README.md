@@ -40,7 +40,7 @@ BscScan.
 **Contents:** [How it works](#how-it-works) · [Why this?](#why-this) ·
 [Why not BNB's precompile](#why-not-bnbs-precompile-and-how-this-switches-to-it) ·
 [Measured gas](#measured-gas) · [Layout](#layout) · [The bundler](#the-bundler) ·
-[Run it](#run-it-on-a-bsc-mainnet-fork) · [Use it from code](#use-it-from-code) ·
+[Run it](#run-it-on-a-bsc-mainnet-fork) · [Configuration](#configuration) · [Use it from code](#use-it-from-code) ·
 [Mainnet](#mainnet) · [Security](#security-notes) · [Troubleshooting](#troubleshooting) ·
 [FAQ](#faq) · [Roadmap](#roadmap) · [For AI agents](#for-ai-agents)
 
@@ -140,6 +140,7 @@ Needs Node 20.19+ and [Foundry](https://getfoundry.sh).
 ```sh
 npm ci
 git submodule update --init
+npm run test:server                                    # 31 offline server tests
 (cd contracts && forge build && forge test -vv)        # 13 tests, real ML-DSA-44 signatures over FFI
 node scripts/check-abi.mjs
 
@@ -157,6 +158,21 @@ node scripts/e2e.mjs --rpc http://127.0.0.1:8545 --key-file fork.env --yes
 Open http://127.0.0.1:8787. The e2e script runs the whole story with the same client code as
 the browser. Agent A is funded and deploys itself, paying agent B's address before B exists. B
 then deploys from those funds and pays A back, and both sweep what is left to the funder.
+
+## Configuration
+
+The server reads its settings from the environment; [`.env.example`](.env.example) lists them
+all. It fails fast on a missing or malformed value.
+
+| Env | Default | Meaning |
+|---|---|---|
+| `BUNDLER_PRIVATE_KEY` | required | bundler/executor key; pays gas up front and is repaid by EntryPoint |
+| `NETWORK` | `bsc-mainnet` | loads `deployments/<NETWORK>.json` |
+| `BSC_RPC_URLS` | from the deployment file | comma-separated RPC URLs; the bundler needs `eth_simulateV1` |
+| `TRUST_PROXY` | unset | `cloudflare` or `xff`, only when a proxy you control sets the client-IP header |
+| `PORT` / `HOST` | `8787` / `0.0.0.0` | listen address |
+| `DATA_DIR` / `STATIC_DIR` | `./data` / `./web/dist` | agent index and the built web app |
+| `RPC_RATE` / `ESTIMATE_RATE` / `SEND_RATE` / `HEALTH_RATE` | 600 / 30 / 12 / 30 | requests per minute per client IP |
 
 ## Use it from code
 
@@ -211,7 +227,7 @@ records the result, and the server reads it.
 | `AA21` / `AA23 … PrefundFailed` | The agent's wallet doesn't hold enough BNB for its gas prefund. A creation op needs about 6.84M gas worth; fund the predicted address and retry. |
 | `AA24` | The ML-DSA-44 signature was rejected on-chain: wrong key for this account, or a tampered op. |
 | `AA25` | Another UserOperation from the same agent landed first (nonce conflict). Retry. |
-| `Rate limit reached` | The server limits RPC, estimate and send calls per IP per minute (`RPC_RATE`, `ESTIMATE_RATE`, `SEND_RATE`). |
+| `Rate limit reached` | The server limits RPC, estimate, send and health calls per IP per minute (`RPC_RATE`, `ESTIMATE_RATE`, `SEND_RATE`, `HEALTH_RATE`). Behind a proxy, set `TRUST_PROXY` so the limits apply per real client. |
 | Fork errors such as `missing trie node` | BNB's dataseed nodes prune after ~128 blocks. Fork from `https://bsc-rpc.publicnode.com`. |
 | `forge test` fails in the FFI step | The tests sign through `node contracts/test/ffi/pq.mjs`: run `npm ci` at the repo root first. |
 | The page says it can't reach the agent server | `/api/config` didn't answer. Start `server/index.js` (or check the Vite proxy's `API_ORIGIN`). |

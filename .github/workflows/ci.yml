@@ -25,13 +25,12 @@ jobs:
         with:
           version: stable
       - run: npm ci --no-audit --no-fund
+      - name: Server tests
+        run: npm run test:server
       - name: Contract tests (real ML-DSA-44 over FFI)
         run: cd contracts && forge test -vv
-      - name: Key blob matches Fireblocks prepare.py
-        run: |
-          git clone -q https://github.com/fireblocks-labs/evm-ml-dsa-verifier "$RUNNER_TEMP/fb"
-          git -C "$RUNNER_TEMP/fb" checkout -q "$(cat contracts/src/vendor/fireblocks/UPSTREAM_COMMIT)"
-          node scripts/check-blob.mjs "$RUNNER_TEMP/fb"
+      - name: Key blob matches Fireblocks prepare.py (10 keys, vendored copy)
+        run: npm run test:blob
       - name: ABI matches the compiled contracts
         run: node scripts/check-abi.mjs
       - name: Web build

@@ -13,12 +13,27 @@ All notable changes to this project are listed here. The format follows
   workflow that runs the forge tests, the blob and ABI checks and the web build.
 - Agent pointers to `AGENTS.md` for Gemini CLI (`GEMINI.md`), GitHub Copilot and Cursor.
 - Hosting for the Oracle VM (`deploy/oracle/up.sh`, `Dockerfile`) and an ABI check (`scripts/check-abi.mjs`).
+- 31 offline server tests (`npm run test:server`), `.env.example` and `deployments/README.md`.
+- `npm run test:blob` checks the blob builder against a vendored `prepare.py` on 10 keys, offline.
 
 ### Changed
 - The Docker base image moved to `node:26-slim`.
 
+### Security
+- The bundler refuses UserOperations that wouldn't repay it (for example `preVerificationGas: 0`).
+- One in-flight UserOperation per agent, reserved before any await, and released after the
+  receipt or a timeout. Concurrent sends no longer make the bundler pay for a reverted second
+  op, and an agent is no longer stuck after a receipt timeout.
+- Client IPs come from proxy headers only when `TRUST_PROXY` says a trusted proxy sets them.
+  The rate limiter is bounded, `/healthz` is cached and rate-limited, and the app is served
+  with a Content-Security-Policy and `frame-ancestors 'none'`.
+- Errors no longer return internal messages to clients.
+
 ### Fixed
 - Removed a nested OpenZeppelin 3.4.2 from the dependency tree.
+- `deployments/` is tracked, so `docker build` works from a clean clone.
+- Config fails fast on missing or malformed values. Graceful shutdown.
+- `npm test` runs with no arguments.
 
 ## 2026-12-13: initial build (untagged)
 

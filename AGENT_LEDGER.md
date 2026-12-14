@@ -33,15 +33,38 @@ validateUserOp returns SIG_VALIDATION_FAILED rather than reverting, ERC-1271 dig
 and account, factory callable only via SenderCreator, no upgrade path, no owner bypass.
 
 ## Done
+- [docs] 051f5a0, df854b9 (12-13): landing page `site/`, JSON-LD, OG card, robots (AI crawlers allowed), sitemap, security.txt, llms.txt + llms-full.txt, AGENTS.md, CLAUDE.md, SECURITY.md, CONTRIBUTING.md, CITATION.cff, `skills/pq-agent-wallet`, README hero + badges; GitHub description + 20 topics.
+- [docs] 21f56d5: README rewrite (plain first paragraph, contents, mermaid architecture, honest comparison table, usage, troubleshooting, FAQ, roadmap, status line), CHANGELOG, issue forms, PR template, CODE_OF_CONDUCT, SUPPORT, CI workflow (SHA-pinned actions, `contents: read`), GEMINI.md + Copilot + Cursor pointers to AGENTS.md.
+- [docs] Reported `npm test` always failing (test:blob needed an argument) to the contracts session; fixed in 634f873.
+- [docs] This commit: CI runs server tests + `npm run test:blob`; Configuration section (all env vars) in README; AGENTS.md layout and commands for server/app.js, test/, deployments/, TRUST_PROXY; CHANGELOG for the server/bundler fixes.
 
 ## Verified
+- [docs] Clean clone quickstart, timed (12 min on a loaded 4-core Cloud Shell, mostly npm ci at 4 min and forge via-IR): `npm ci`, `git submodule update --init`, `forge build`, `forge test` 13/13 pass, `node scripts/check-abi.mjs` OK, `npm run build` OK. Foundry 1.5.1-stable.
+- [docs] `npm run test:server`: 31/31 pass. `npm run test:blob` (after 634f873): 10 keys match.
+- [docs] Landing page renders with valid JSON-LD on desktop and 390 px mobile (Playwright); built site has robots, sitemap, security.txt, llms.txt, llms-full.txt.
 
 ## Failed
 
 ## Skipped
+- [docs] CODEOWNERS → single maintainer, adds nothing.
+- [docs] FUNDING.yml / sponsors section → owner hasn't said the project accepts support.
+- [docs] Translated READMEs → deferred to backlog; English README still changing today.
+- [docs] A2A agent card / MCP for this repo → the project exposes no agent endpoint or MCP server; nothing truthful to describe. (pq-agent-market has the MCP server.)
 
 ## Awaiting owner
+- [docs] Deploy the site (needs the Cloudflare token; the Pages project `pq-agent-wallets` exists, currently 522):
+  `node scripts/build-site.mjs /tmp/pqw-site && npx wrangler pages deploy /tmp/pqw-site --project-name pq-agent-wallets --branch main`
+  then `gh repo edit nirholas/pq-agent-wallets --homepage https://pq-agent-wallets.pages.dev/`.
+- [docs] Upload `site/og.jpg` as the GitHub social preview (Settings → General → Social preview; there is no API for it).
+- [docs] Enable GitHub Discussions if you want a Q&A space (Settings → Features). Issue forms point at issues until then.
+- [docs] GitHub Actions are billing-locked on this account, so `.github/workflows/ci.yml` won't run until billing is fixed.
+- [docs] Post the launch kit in `docs/launch/` and submit the listings it names.
 
 ## Backlog
+- [docs] (high/low) Deploy both Pages sites, then set GitHub homepage + social preview (see Awaiting owner).
+- [docs] (med/med) Translated READMEs (zh-CN first: BNB Chain's audience) once the English README settles.
+- [docs] (med/low) An HTML explainer page per repo for search ("post-quantum wallet on BNB Chain").
+- [docs] (low/low) Link checker + markdown lint in CI once Actions billing is fixed.
 
 ## Ideas for other repos
+- [docs] Same community kit (issue forms, PR template, SUPPORT, CODE_OF_CONDUCT, GEMINI.md + Copilot + Cursor pointers to AGENTS.md, CI with SHA-pinned actions and a read-only token) is reusable as is: see 21f56d5.
