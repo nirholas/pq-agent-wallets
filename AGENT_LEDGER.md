@@ -43,7 +43,7 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 - [server] 1af80b6: HTTP layer split into `server/app.js`; A5 (TRUST_PROXY-gated client IP, bounded limiter), A6 (CSP, frame-ancestors, XFO, COOP), A7 (healthz rate limit + 5 s cache), A8 (no internal messages to clients), A9 (400 on bad paths, HEAD without body, empty batch refused); SIGTERM/SIGINT graceful drain.
 - [server] e35f982: A10 (store views cached until a write); `eth_getUserOperationByHash` input validation.
 - [server] f6e88bd: a failed store write after submission no longer errors a submitted op; one-time log warning when proxy headers arrive with TRUST_PROXY unset.
-- [server] (this commit): on start the bundler resumes receipt tracking for ops submitted before a restart, so their outcome and `AgentDeployed` agents still reach `/api/agents` and the world view. Test + server smoke with an existing data dir.
+- [server] 5b18381: on start the bundler resumes receipt tracking for ops submitted before a restart, so their outcome and `AgentDeployed` agents still reach `/api/agents` and the world view. Test + server smoke with an existing data dir.
 
 ## Verified
 - [docs] Clean clone quickstart, timed (12 min on a loaded 4-core Cloud Shell, mostly npm ci at 4 min and forge via-IR): `npm ci`, `git submodule update --init`, `forge build`, `forge test` 13/13 pass, `node scripts/check-abi.mjs` OK, `npm run build` OK. Foundry 1.5.1-stable.
