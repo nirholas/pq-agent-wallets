@@ -3,7 +3,8 @@ import {
   keccak256, parseEther, toBytes,
 } from "viem";
 import { entryPoint08Abi } from "viem/account-abstraction";
-import { agentKeyFromSeed, newAgentSeed } from "../../shared/pq-signer.js";
+import { newAgentSeed } from "../../shared/pq-signer.js";
+import { agentKey } from "./pq-client.js";
 import { jsonRpc, openAgentWallet, planWithdrawAll, saltFor } from "../../shared/agent-wallet.js";
 import { accountAbi } from "../../shared/abi.js";
 import { colorsFor } from "./colors.js";
@@ -120,7 +121,7 @@ try {
 async function walletFor(entry) {
   const key = entry.address.toLowerCase();
   if (!wallets.has(key)) {
-    const pq = agentKeyFromSeed(entry.seed);
+    const pq = await agentKey(entry.seed);
     const w = await openAgentWallet({ client, bundler, deployment, key: pq, salt: entry.salt, name: entry.name });
     if (w.address.toLowerCase() !== key) throw new Error("Stored agent address does not match its key. The local record is corrupt.");
     wallets.set(key, { ...w, pq });
@@ -490,7 +491,7 @@ async function spawn(name) {
   try {
     const seed = newAgentSeed();
     const salt = saltFor(name, seed);
-    const pq = agentKeyFromSeed(seed);
+    const pq = await agentKey(seed);
     const w = await openAgentWallet({ client, bundler, deployment, key: pq, salt, name });
     const entry = { name, seed, salt, address: w.address, createdAt: Date.now() };
     wallets.set(w.address.toLowerCase(), { ...w, pq });
@@ -740,7 +741,7 @@ function signDialog(m) {
       const hash = keccak256(toBytes(text.value));
       const digest = await client.readContract({ address: m.address, abi: accountAbi, functionName: "erc1271Digest", args: [hash] });
       const t0 = performance.now();
-      const signature = w.pq.sign(digest);
+      const signature = await w.pq.sign(digest);
       const signMs = performance.now() - t0;
       const verdict = await client.readContract({ address: m.address, abi: accountAbi, functionName: "isValidSignature", args: [hash, signature] });
       const ok = verdict === "0x1626ba7e";
@@ -794,7 +795,7 @@ async function importAgents(file) {
     const adopted = [];
     for (const a of data.agents) {
       if (isMine(a.address) || adopted.some((x) => x.address.toLowerCase() === a.address.toLowerCase())) continue;
-      const pq = agentKeyFromSeed(a.seed);
+      const pq = await agentKey(a.seed);
       const w = await openAgentWallet({ client, bundler, deployment, key: pq, salt: a.salt, name: a.name });
       if (w.address.toLowerCase() !== a.address.toLowerCase()) throw new Error(`${a.name}: seed and address do not match.`);
       adopted.push({ name: a.name, seed: a.seed, salt: a.salt, address: w.address, createdAt: a.createdAt ?? Date.now(), wallet: { ...w, pq } });

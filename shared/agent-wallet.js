@@ -106,13 +106,13 @@ export function encodeCalls(calls) {
  * @param {import("viem").PublicClient} p.client  chain reads
  * @param {(method: string, params?: any[]) => Promise<any>} p.bundler  bundler JSON-RPC
  * @param {{ entryPoint: `0x${string}`, factory: `0x${string}` }} p.deployment
- * @param {ReturnType<import("./pq-signer.js").agentKeyFromSeed>} p.key
+ * @param {ReturnType<import("./pq-signer.js").agentKeyFromSeed>} p.key  blob() and sign() may also return promises
  * @param {`0x${string}`} p.salt
  * @param {string} p.name
  */
 export async function openAgentWallet({ client, bundler, deployment, key, salt, name }) {
   const { entryPoint, factory } = deployment;
-  const blob = key.blob();
+  const blob = await key.blob();
   const pkBlob = blobAddressOf(factory, blob);
   const address = await client.readContract({
     address: factory, abi: factoryAbi, functionName: "getAddress", args: [key.ownerKeyHash, pkBlob, salt],
@@ -130,7 +130,7 @@ export async function openAgentWallet({ client, bundler, deployment, key, salt, 
 
   const sign = async (op) => {
     const hash = await userOpHash(op);
-    return { ...op, signature: key.sign(hash), hash };
+    return { ...op, signature: await key.sign(hash), hash };
   };
 
   /** Builds, measures, signs and submits one UserOperation. `onStep` reports progress. */
