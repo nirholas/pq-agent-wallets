@@ -9,7 +9,7 @@
 ![ML-DSA-44 · FIPS 204](https://img.shields.io/badge/signatures-ML--DSA--44%20%C2%B7%20FIPS%20204-57e3c1)
 ![ERC-4337 v0.8](https://img.shields.io/badge/ERC--4337-EntryPoint%20v0.8-6f8cff)
 ![BEP-736 ready](https://img.shields.io/badge/BEP--736-0x71%20ready-f3ba2f)
-![forge tests](https://img.shields.io/badge/forge%20tests-13%20passing-3fb950)
+![tests](https://img.shields.io/badge/tests-forge%20%2B%20node%3Atest-3fb950)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 ![llms.txt](https://img.shields.io/badge/agents-llms.txt%20%C2%B7%20AGENTS.md-9aa7ba)
 
@@ -140,7 +140,7 @@ Needs Node 20.19+ and [Foundry](https://getfoundry.sh).
 ```sh
 npm ci
 git submodule update --init
-npm run test:server                                    # 31 offline server tests
+npm run test:server                                    # offline JS tests: server, bundler, signer, blob, wallet client
 (cd contracts && forge build && forge test -vv)        # 13 tests, real ML-DSA-44 signatures over FFI
 node scripts/check-abi.mjs
 
@@ -151,9 +151,18 @@ anvil --fork-url https://bsc-rpc.publicnode.com --chain-id 56 --hardfork osaka -
 printf 'DEPLOYER_PRIVATE_KEY=<anvil key 0>\nFUNDER_PRIVATE_KEY=<anvil key 0>\n' > fork.env
 node scripts/deploy.mjs --network bsc-fork --rpc http://127.0.0.1:8545 --key-file fork.env --yes
 npm run build
-NETWORK=bsc-fork BUNDLER_PRIVATE_KEY=<anvil key 1> node server/index.js &
+
+# A fresh bundler key (see the note below), funded with 10 BNB on the fork.
+BUNDLER_KEY=0x$(openssl rand -hex 32)
+cast rpc anvil_setBalance $(cast wallet address $BUNDLER_KEY) 0x8AC7230489E80000 --rpc-url http://127.0.0.1:8545
+NETWORK=bsc-fork BUNDLER_PRIVATE_KEY=$BUNDLER_KEY node server/index.js &
 node scripts/e2e.mjs --rpc http://127.0.0.1:8545 --key-file fork.env --yes
 ```
+
+> **Don't use anvil's default accounts as the bundler on a mainnet fork.** Their keys are public,
+> so on BSC mainnet accounts 0 and 1 (`0xf39F…2266`, `0x7099…79C8`) carry EIP-7702 delegation
+> code that sweeps incoming funds. On the fork, every EntryPoint repayment to such a bundler is
+> swept away. Account 0 is fine as the deployer and e2e funder, which only send.
 
 Open http://127.0.0.1:8787. The e2e script runs the whole story with the same client code as
 the browser. Agent A is funded and deploys itself, paying agent B's address before B exists. B

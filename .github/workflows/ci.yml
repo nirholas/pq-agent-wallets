@@ -25,7 +25,7 @@ jobs:
         with:
           version: stable
       - run: npm ci --no-audit --no-fund
-      - name: Server tests
+      - name: JS tests (server, bundler, signer, blob, wallet client)
         run: npm run test:server
       - name: Contract tests (real ML-DSA-44 over FFI)
         run: cd contracts && forge test -vv

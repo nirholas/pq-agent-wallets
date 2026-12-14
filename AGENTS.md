@@ -21,7 +21,7 @@ server is a small bundler plus a read-only RPC proxy and the static three.js app
 | `contracts/test` | forge tests; `test/ffi/pq.mjs` signs with the same JS signer as the browser |
 | `shared/` | `pq-signer.js`, `mldsa-blob.js`, `agent-wallet.js`, `abi.js` (browser and Node) |
 | `server/` | `app.js` (HTTP layer: RPC proxy, API, static, CSP), `bundler.js`, `config.js` (env, fails fast), `store.js`, `index.js` (entry) |
-| `test/` | offline server tests (`node:test`): app, bundler, config |
+| `test/` | offline JS tests (`node:test`): app, bundler, config, signer + blob (incl. a degenerate-key property test), wallet client |
 | `deployments/` | `<network>.json` deployment records; `test-fixture.json` for tests; see its README |
 | `web/` | three.js client, built with Vite |
 | `scripts/` | `deploy.mjs`, `e2e.mjs`, `check-blob.mjs`, `check-abi.mjs`, `precompile-vector.mjs`, `build-site.mjs` |
@@ -32,9 +32,9 @@ server is a small bundler plus a read-only RPC proxy and the static three.js app
 
 ```bash
 npm ci && git submodule update --init
-npm run test:server                               # 31 offline server tests (node:test)
+npm run test:server                               # offline JS tests (node:test): server, bundler, signer, blob, wallet client
 (cd contracts && forge build && forge test -vv)   # 13 tests, real ML-DSA-44 over FFI
-npm test                                          # server + contract tests
+npm test                                          # JS tests + blob check + contract tests
 npm run test:blob                                 # blob builder == vendored prepare.py on 10 keys (python3, no network)
 node scripts/check-abi.mjs                        # shared/abi.js matches the compiled contracts
 npm run build                                     # web client -> web/dist

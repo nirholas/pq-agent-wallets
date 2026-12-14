@@ -13,7 +13,10 @@ All notable changes to this project are listed here. The format follows
   workflow that runs the forge tests, the blob and ABI checks and the web build.
 - Agent pointers to `AGENTS.md` for Gemini CLI (`GEMINI.md`), GitHub Copilot and Cursor.
 - Hosting for the Oracle VM (`deploy/oracle/up.sh`, `Dockerfile`) and an ABI check (`scripts/check-abi.mjs`).
-- 31 offline server tests (`npm run test:server`), `.env.example` and `deployments/README.md`.
+- Offline JS tests (`npm run test:server`): server, bundler, config, signer, key blob (including a
+  300-key property test of the degenerate-key floor) and the wallet client. Plus `.env.example`
+  and `deployments/README.md`.
+- `docs/launch/`: launch kit with copy, posts, listings and a checklist.
 - `npm run test:blob` checks the blob builder against a vendored `prepare.py` on 10 keys, offline.
 
 ### Changed
@@ -33,7 +36,9 @@ All notable changes to this project are listed here. The format follows
 - Removed a nested OpenZeppelin 3.4.2 from the dependency tree.
 - `deployments/` is tracked, so `docker build` works from a clean clone.
 - Config fails fast on missing or malformed values. Graceful shutdown.
-- `npm test` runs with no arguments.
+- `npm test` runs with no arguments and leaves the tree clean (no committed `__pycache__`).
+- The README's fork instructions use a fresh bundler key: anvil's default accounts carry EIP-7702
+  sweeper code on BSC mainnet, so a fork bundler using them lost its repayments.
 
 ## 2026-12-13: initial build (untagged)
 
