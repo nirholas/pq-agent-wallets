@@ -398,6 +398,20 @@ export function createBundler({ chain, executor, config, store, log = console })
     },
     inflightCount: () => inflight.size,
     /**
+     * Picks up receipt tracking for ops submitted before a restart, so their outcome and any
+     * AgentDeployed event still reach the store (and the world view). Returns how many.
+     */
+    resume() {
+      const pending = store.unsettledUserOps?.() ?? [];
+      for (const rec of pending) {
+        const tracked = trackReceipt(rec.userOpHash, rec.txHash)
+          .catch((e) => log.error?.(`resumed receipt ${rec.userOpHash}: ${e.shortMessage ?? e.message}`))
+          .finally(() => tracking.delete(tracked));
+        tracking.add(tracked);
+      }
+      return pending.length;
+    },
+    /**
      * Resolves once every queued submission has reached the chain, then waits up to
      * receiptWaitMs for their receipts. A receipt not recorded by then is still served later
      * by eth_getUserOperationReceipt, which looks the transaction up by hash.

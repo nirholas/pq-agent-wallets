@@ -1,5 +1,5 @@
 # pq-agent-wallets — agent ledger
-Last run: 2026-12-14 · Status: done for now
+Last run: 2026-12-14 · Status: in progress (server pass done for now)
 
 ## Project
 ERC-4337 (EntryPoint v0.8) smart wallets for AI agents on BNB Smart Chain, owned by one
@@ -43,6 +43,7 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 - [server] 1af80b6: HTTP layer split into `server/app.js`; A5 (TRUST_PROXY-gated client IP, bounded limiter), A6 (CSP, frame-ancestors, XFO, COOP), A7 (healthz rate limit + 5 s cache), A8 (no internal messages to clients), A9 (400 on bad paths, HEAD without body, empty batch refused); SIGTERM/SIGINT graceful drain.
 - [server] e35f982: A10 (store views cached until a write); `eth_getUserOperationByHash` input validation.
 - [server] f6e88bd: a failed store write after submission no longer errors a submitted op; one-time log warning when proxy headers arrive with TRUST_PROXY unset.
+- [server] (this commit): on start the bundler resumes receipt tracking for ops submitted before a restart, so their outcome and `AgentDeployed` agents still reach `/api/agents` and the world view. Test + server smoke with an existing data dir.
 
 ## Verified
 - [docs] Clean clone quickstart, timed (12 min on a loaded 4-core Cloud Shell, mostly npm ci at 4 min and forge via-IR): `npm ci`, `git submodule update --init`, `forge build`, `forge test` 13/13 pass, `node scripts/check-abi.mjs` OK, `npm run build` OK. Foundry 1.5.1-stable.
@@ -84,7 +85,7 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 - [docs] (med/low) An HTML explainer page per repo for search ("post-quantum wallet on BNB Chain").
 - [docs] (low/low) Link checker + markdown lint in CI once Actions billing is fixed.
 - [server] (med/low) Local nonce tracking for the executor (viem nonceManager) so a lagging fallback RPC can't return a stale pending nonce.
-- [server] (med/med) On start, resume receipt tracking for ops stored without a block number (receipts are still served by txHash; the activity feed misses them).
+- [server] (low/low) Resumed receipt tracking waits up to 180 s for long-dropped txs on every restart; mark ops with no receipt after an hour as dropped.
 - [server] (low/med) Reputation/backoff for senders whose ops pass simulation but fail on chain.
 - [server] (low/low) JSONL compaction for data/; /metrics (submitted, rejected by reason, bundler balance) if you want monitoring.
 

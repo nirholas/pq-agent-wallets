@@ -39,6 +39,8 @@ const executor = createWalletClient({ chain: chainDef, transport, account });
 executor.address = account.address;
 const store = openStore(config.dataDir);
 const bundler = createBundler({ chain, executor, config, store, log });
+const resumed = bundler.resume();
+if (resumed) log.info(`tracking receipts for ${resumed} UserOperation(s) submitted before the restart`);
 const handle = createApp({ config, chain, bundler, store, bundlerAddress: account.address, log });
 
 const server = createServer(handle);

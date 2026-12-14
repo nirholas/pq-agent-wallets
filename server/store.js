@@ -51,6 +51,8 @@ export function openStore(dir) {
     agent: (address) => agents.get(getAddress(address)),
     agents: () => (agentsView ??= [...agents.values()].sort((a, b) => (b.blockNumber ?? 0) - (a.blockNumber ?? 0))),
     userOp: (hash) => ops.get(String(hash).toLowerCase()),
+    /** Ops that were submitted but whose outcome was never recorded (e.g. the server restarted). */
+    unsettledUserOps: () => [...ops.values()].filter((o) => o.txHash && o.blockNumber === undefined && !o.failed),
     recentUserOps: (limit = 50) =>
       (opsView ??= [...ops.values()]
         .filter((o) => o.blockNumber && o.success !== undefined)

@@ -56,3 +56,37 @@ test("eth_getUserOperationByHash validates its argument", async () => {
   await assert.rejects(bundler.handle("eth_getUserOperationByHash", [{}]), /Invalid hash/);
   assert.equal(await bundler.handle("eth_getUserOperationByHash", [hash(9)]), null);
 });
+
+test("resume() records ops and agents that were mined while the server was down", async () => {
+  const { encodeAbiParameters, encodeEventTopics, keccak256 } = await import("viem");
+  const { factoryAbi } = await import("../shared/abi.js");
+  const { FACTORY, userOperationEventLog } = await import("./helpers.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "pq-store-"));
+  try {
+    const before = openStore(dir);
+    before.recordUserOp({ userOpHash: hash(7), sender: A, txHash: hash(700), creation: true }); // then the server died
+    before.recordUserOp({ userOpHash: hash(8), sender: B, txHash: hash(800), blockNumber: 3, success: true }); // settled
+
+    const store = openStore(dir);
+    assert.deepEqual(store.unsettledUserOps().map((o) => o.userOpHash), [hash(7)]);
+    const publicKey = `0x${"5a".repeat(1312)}`;
+    const ev = factoryAbi.find((x) => x.type === "event" && x.name === "AgentDeployed");
+    const agentLog = {
+      address: FACTORY,
+      topics: encodeEventTopics({ abi: factoryAbi, eventName: "AgentDeployed", args: { account: A, ownerKeyHash: keccak256(publicKey) } }),
+      data: encodeAbiParameters(ev.inputs.filter((i) => !i.indexed), [B, "Atlas", publicKey]),
+    };
+    const chain = fakeChain({
+      receipt: async () => ({ status: "success", blockNumber: 12n, logs: [agentLog, userOperationEventLog({ userOpHash: hash(7), sender: A, actualGasUsed: 7_000_000n })] }),
+    });
+    const bundler = createBundler({ chain, executor: fakeExecutor(), config: bundlerConfig, store, log: quietLog });
+    assert.equal(bundler.resume(), 1);
+    await bundler.drain(1_000);
+    assert.equal(store.userOp(hash(7)).blockNumber, 12);
+    assert.equal(store.userOp(hash(7)).success, true);
+    assert.equal(store.agent(A).name, "Atlas");
+    assert.deepEqual(store.unsettledUserOps(), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
