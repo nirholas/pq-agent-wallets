@@ -6,7 +6,7 @@ import { entryPoint08Abi } from "viem/account-abstraction";
 import { agentKeyFromSeed, newAgentSeed } from "../../shared/pq-signer.js";
 import { jsonRpc, openAgentWallet, saltFor } from "../../shared/agent-wallet.js";
 import { accountAbi } from "../../shared/abi.js";
-import { createWorld, colorsFor } from "./scene.js";
+import { colorsFor } from "./colors.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...children) => {
@@ -109,6 +109,8 @@ function createFlatWorld() {
 }
 let world;
 try {
+  // three.js loads as its own chunk, after the panels can already render.
+  const { createWorld } = await import("./scene.js");
   world = createWorld({ canvas: $("#world"), labelRoot: $("#labels"), onSelect: (address) => select(address) });
 } catch (e) {
   console.info(`3D view disabled: ${e.message}`);

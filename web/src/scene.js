@@ -5,20 +5,10 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
+import { colorsFor } from "./colors.js";
 
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function colorsFor(address) {
-  const h = parseInt(address.slice(2, 8), 16);
-  const hue = (h % 360) / 360;
-  const hue2 = (((h >> 9) % 360) / 360 + 0.5) % 1;
-  return {
-    body: new THREE.Color().setHSL(hue, 0.55, 0.55),
-    accent: new THREE.Color().setHSL(hue2, 0.9, 0.62),
-    css: `hsl(${Math.round(hue * 360)} 55% 55%)`,
-    cssAccent: `hsl(${Math.round(hue2 * 360)} 90% 62%)`,
-  };
-}
 
 function shortAddr(a) {
   return `${a.slice(0, 6)}…${a.slice(-4)}`;
@@ -135,7 +125,11 @@ export function createWorld({ canvas, labelRoot, onSelect }) {
   let selected = null;
 
   function makeRobot(address) {
-    const c = colorsFor(address);
+    const hues = colorsFor(address);
+    const c = {
+      body: new THREE.Color().setHSL(hues.hue, 0.55, 0.55),
+      accent: new THREE.Color().setHSL(hues.hue2, 0.9, 0.62),
+    };
     const group = new THREE.Group();
     const solid = new THREE.MeshStandardMaterial({ color: c.body, metalness: 0.35, roughness: 0.45 });
     const shell = new THREE.MeshStandardMaterial({ color: 0xdfe6f2, metalness: 0.2, roughness: 0.35 });
@@ -379,5 +373,5 @@ export function createWorld({ canvas, labelRoot, onSelect }) {
     labels.render(scene, camera);
   });
 
-  return { upsert, remove, select, payment, beam, colorsFor };
+  return { upsert, remove, select, payment, beam };
 }
