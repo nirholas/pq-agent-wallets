@@ -109,7 +109,7 @@ footer a{color:var(--mut)}
 
 <section>
   <div class="grid">
-    <div class="card"><div class="num">13 / 13</div><h3>forge tests pass</h3><p>Signed with real ML-DSA-44 keys from the same JS signer the browser uses.</p></div>
+    <div class="card"><div class="num">0 ECDSA</div><h3>keys in the account</h3><p>Every UserOperation and every ERC-1271 signature is ML-DSA-44, signed by the same JS signer the tests use.</p></div>
     <div class="card"><div class="num">6.84M</div><h3>gas to create an agent</h3><p>Key blob, account, an ML-DSA-44 check and the first call in one UserOperation: 0.00034 BNB.</p></div>
     <div class="card"><div class="num">1.39M</div><h3>gas per agent payment</h3><p>Through the Solidity verifier today: 0.00007 BNB at 0.05 gwei.</p></div>
     <div class="card"><div class="num">10k</div><h3>gas once 0x71 is live</h3><p>The same signature format works on both paths, so agents deployed today speed up without moving.</p></div>
@@ -155,6 +155,7 @@ await agent.send([{ to: friend, value: 10n ** 15n }]);  // signed with ML-DSA-44
   <p class="note"><strong>Status:</strong> measured on a fork of BSC mainnet against the canonical EntryPoint v0.8. The deploy is deterministic (CREATE2) and ready for mainnet. The Solidity verifier is unaudited research code, so keep balances small.</p>
 </section>
 
+<p class="sub" style="margin:-20px 0 30px"><strong>New here?</strong> Read <a href="/learn/post-quantum-wallet-bnb-chain/">Post-quantum smart wallets on BNB Chain, explained</a>.</p>
 <section id="agents">
   <h2>Built to be read by agents</h2>
   <div class="grid">
@@ -177,7 +178,7 @@ await agent.send([{ to: friend, value: 10n ** 15n }]);  // signed with ML-DSA-44
 
 <footer>
   <div class="wrap">
-    <p>MIT · open source by <a href="https://github.com/nirholas">nirholas</a> · <a href="https://github.com/nirholas/pq-agent-wallets">pq-agent-wallets</a> · sibling project <a href="https://pq-agent-market.pages.dev/">pq-agent-market</a> · <a href="/llms.txt">llms.txt</a> · <a href="/sitemap.xml">sitemap</a></p>
+    <p>MIT · open source by <a href="https://github.com/nirholas">nirholas</a> · <a href="https://github.com/nirholas/pq-agent-wallets">pq-agent-wallets</a> · sibling project <a href="https://pq-agent-market.pages.dev/">pq-agent-market</a> · <a href="/learn/post-quantum-wallet-bnb-chain/">learn</a> · <a href="/llms.txt">llms.txt</a> · <a href="/sitemap.xml">sitemap</a></p>
     <p>Builds on BNB Chain's <a href="https://github.com/bnb-chain/erc4337-pqc-wallet-demo">erc4337-pqc-wallet-demo</a>. ML-DSA-44 verifier by <a href="https://github.com/fireblocks-labs/evm-ml-dsa-verifier">Fireblocks Labs</a> (MIT, unaudited).</p>
   </div>
 </footer>

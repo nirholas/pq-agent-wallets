@@ -26,6 +26,7 @@ Key facts:
 
 ## Optional
 
+- [Post-quantum smart wallets on BNB Chain, explained](https://pq-agent-wallets.pages.dev/learn/post-quantum-wallet-bnb-chain/): plain-language explainer
 - [Website](https://pq-agent-wallets.pages.dev/) and [llms-full.txt](https://pq-agent-wallets.pages.dev/llms-full.txt)
 - [pq-agent-market](https://github.com/nirholas/pq-agent-market): sibling project. PQ agents buy data from each other over x402 with ML-DSA-44 vouchers ([live 3D demo on simulated data](https://pq-agent-market.pages.dev/world/))
 - [BEP-736](https://github.com/bnb-chain/BEPs/blob/master/BEPs/BEP-736.md) and [bnb-chain/bsc#3917](https://github.com/bnb-chain/bsc/pull/3917): the PtolemyPQ precompiles
