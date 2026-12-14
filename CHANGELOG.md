@@ -17,6 +17,12 @@ All notable changes to this project are listed here. The format follows
   300-key property test of the degenerate-key floor) and the wallet client. Plus `.env.example`
   and `deployments/README.md`.
 - `docs/launch/`: launch kit with copy, posts, listings and a checklist.
+- Contract tests grew from 13 to 25: edge cases, fuzz tests (CREATE2 address parity, the
+  degenerate-key floor against an independent reference, wrong-length signatures) and a
+  cross-language check that `factory.blobAddress` equals the JS `blobAddressOf`.
+- `--help` for `scripts/deploy.mjs` and `scripts/e2e.mjs`.
+- Web client: a wallet menu (switch network, disconnect), a "Wrong network" header, an offline
+  badge, agents synced across tabs, and a risk note in the fund dialog.
 - `npm run test:blob` checks the blob builder against a vendored `prepare.py` on 10 keys, offline.
 
 ### Changed
@@ -31,6 +37,9 @@ All notable changes to this project are listed here. The format follows
   The rate limiter is bounded, `/healthz` is cached and rate-limited, and the app is served
   with a Content-Security-Policy and `frame-ancestors 'none'`.
 - Errors no longer return internal messages to clients.
+- The bundler signs locally with nonce recovery, records dropped transactions, and pauses an
+  agent for 10 minutes if its bundle passed simulation but reverted on-chain.
+- Imported agent files are validated before any key is derived; 3D labels no longer use innerHTML.
 
 ### Fixed
 - Removed a nested OpenZeppelin 3.4.2 from the dependency tree.

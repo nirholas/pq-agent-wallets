@@ -144,7 +144,7 @@ Needs Node 20.19+ and [Foundry](https://getfoundry.sh).
 npm ci
 git submodule update --init
 npm run test:server                                    # offline JS tests: server, bundler, signer, blob, wallet client
-(cd contracts && forge build && forge test -vv)        # 13 tests, real ML-DSA-44 signatures over FFI
+(cd contracts && forge build && forge test -vv)        # contract, fuzz and cross-language tests, real ML-DSA-44 over FFI
 node scripts/check-abi.mjs
 
 # A fork that keeps ~1 hour of history (BNB's dataseed nodes prune after ~128 blocks).
@@ -161,6 +161,8 @@ cast rpc anvil_setBalance $(cast wallet address $BUNDLER_KEY) 0x8AC7230489E80000
 NETWORK=bsc-fork BUNDLER_PRIVATE_KEY=$BUNDLER_KEY node server/index.js &
 node scripts/e2e.mjs --rpc http://127.0.0.1:8545 --key-file fork.env --yes
 ```
+
+`node scripts/deploy.mjs --help` and `node scripts/e2e.mjs --help` list every option.
 
 > **Don't use anvil's default accounts as the bundler on a mainnet fork.** Their keys are public,
 > so on BSC mainnet accounts 0 and 1 (`0xf39F…2266`, `0x7099…79C8`) carry EIP-7702 delegation
@@ -242,6 +244,8 @@ records the result, and the server reads it.
 | `Rate limit reached` | The server limits RPC, estimate, send and health calls per IP per minute (`RPC_RATE`, `ESTIMATE_RATE`, `SEND_RATE`, `HEALTH_RATE`). Behind a proxy, set `TRUST_PROXY` so the limits apply per real client. |
 | Fork errors such as `missing trie node` | BNB's dataseed nodes prune after ~128 blocks. Fork from `https://bsc-rpc.publicnode.com`. |
 | `forge test` fails in the FFI step | The tests sign through `node contracts/test/ffi/pq.mjs`: run `npm ci` at the repo root first. |
+| The header says **Wrong network** | Click your connected address to open the wallet menu and switch to BNB Smart Chain. Funding switches it for you before sending. |
+| An **offline** badge appears | Two refreshes in a row failed. Check the server and your connection; the page announces when it recovers. |
 | The page says it can't reach the agent server | `/api/config` didn't answer. Start `server/index.js` (or check the Vite proxy's `API_ORIGIN`). |
 
 ## FAQ

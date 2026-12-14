@@ -18,7 +18,7 @@ server is a small bundler plus a read-only RPC proxy and the static three.js app
 | `contracts/src/PQAgentFactory.sol` | key blob + account in the creation UserOperation; degenerate-key floor |
 | `contracts/src/vendor/fireblocks` | vendored verifier pinned to `UPSTREAM_COMMIT` (do not edit) |
 | `contracts/helpers` | the Keccak-f[1600] helper runtime the verifier checks by `EXTCODEHASH` |
-| `contracts/test` | forge tests; `test/ffi/pq.mjs` signs with the same JS signer as the browser |
+| `contracts/test` | forge tests (`PQAgentBase.sol` shared setup, `PQAgent.t.sol`, `PQAgentEdge.t.sol` with fuzz and cross-language checks); `test/ffi/pq.mjs` signs and derives blob addresses with the same JS code as the browser |
 | `shared/` | `pq-signer.js`, `mldsa-blob.js`, `agent-wallet.js`, `abi.js` (browser and Node) |
 | `server/` | `app.js` (HTTP layer: RPC proxy, API, static, CSP), `bundler.js`, `config.js` (env, fails fast), `store.js`, `index.js` (entry) |
 | `test/` | offline JS tests (`node:test`): app, bundler, config, signer + blob (incl. a degenerate-key property test), wallet client |
@@ -33,7 +33,7 @@ server is a small bundler plus a read-only RPC proxy and the static three.js app
 ```bash
 npm ci && git submodule update --init
 npm run test:server                               # offline JS tests (node:test): server, bundler, signer, blob, wallet client
-(cd contracts && forge build && forge test -vv)   # 13 tests, real ML-DSA-44 over FFI
+(cd contracts && forge build && forge test -vv)   # contract + edge/fuzz tests (PQAgent.t.sol, PQAgentEdge.t.sol), real ML-DSA-44 over FFI
 npm test                                          # JS tests + blob check + contract tests
 npm run test:blob                                 # blob builder == vendored prepare.py on 10 keys (python3, no network)
 node scripts/check-abi.mjs                        # shared/abi.js matches the compiled contracts

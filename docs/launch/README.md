@@ -28,8 +28,8 @@ Solidity ML-DSA-44 verifier when it doesn't answer. One signature format works o
 so wallets deployed today get the 10,000-gas precompile later with no migration.
 
 It ships with a focused ERC-4337 bundler that simulates every UserOperation before signing,
-a three.js client where your browser generates each agent's key, and 13 forge tests that sign
-with real ML-DSA-44 keys. Measured on a BSC mainnet fork: 6.84M gas to create an agent, 1.39M
+a three.js client where your browser generates each agent's key, and 25 forge tests (including fuzz
+tests) that sign with real ML-DSA-44 keys. Measured on a BSC mainnet fork: 6.84M gas to create an agent, 1.39M
 per payment. Open source (MIT), unaudited research code.
 
 **Tags:** post-quantum, ML-DSA, FIPS 204, ERC-4337, account abstraction, AI agents, BNB Chain,
@@ -71,7 +71,7 @@ smart wallet, Solidity, quantum-resistant
 3. Keys are born in your browser from a 32-byte seed. The address is fixed by the key through
    CREATE2, so you can fund an agent before it exists. Its first UserOperation deploys it.
 4. Measured on a BSC mainnet fork: 6.84M gas to create an agent, 1.39M per payment. That's
-   0.00034 and 0.00007 BNB at 0.05 gwei. 13 forge tests sign with real ML-DSA-44 keys.
+   0.00034 and 0.00007 BNB at 0.05 gwei. 25 forge tests, fuzz included, sign with real ML-DSA-44 keys.
 5. Want to see PQ agents actually trade? The sibling project runs them in a 3D market paying each
    other over x402: https://pq-agent-market.pages.dev/world/ (simulated data, labelled)
 6. Open source, MIT, unaudited: https://github.com/nirholas/pq-agent-wallets ⭐ if it's useful.
