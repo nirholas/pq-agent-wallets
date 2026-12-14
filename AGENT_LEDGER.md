@@ -33,6 +33,9 @@ validateUserOp returns SIG_VALIDATION_FAILED rather than reverting, ERC-1271 dig
 and account, factory callable only via SenderCreator, no upgrade path, no owner bypass.
 
 ## Done
+- [docs] e1bfc59: `docs/launch/` launch kit (copy blocks, Show HN, thread, Reddit, LinkedIn, Product Hunt, article outline, video script, newsletter pitches, awesome-account-abstraction entries, checklist); README fork steps use a fresh bundler key because anvil accounts 0/1 carry EIP-7702 sweeper code on BSC mainnet (verified with eth_getCode); docs no longer hard-code test counts.
+- [docs] 54e0abe + c08d8b0: `/learn/post-quantum-wallet-bnb-chain/` explainer (TechArticle + Breadcrumb + FAQ JSON-LD), linked from the landing page, sitemap and llms.txt; meta descriptions ≤ 160 chars; landing stat "13/13 tests" replaced with a non-drifting one.
+- [docs] 577640f: `README.zh-CN.md` summary with a language switcher (English is authoritative).
 - [docs] 051f5a0, df854b9 (12-13): landing page `site/`, JSON-LD, OG card, robots (AI crawlers allowed), sitemap, security.txt, llms.txt + llms-full.txt, AGENTS.md, CLAUDE.md, SECURITY.md, CONTRIBUTING.md, CITATION.cff, `skills/pq-agent-wallet`, README hero + badges; GitHub description + 20 topics.
 - [docs] 21f56d5: README rewrite (plain first paragraph, contents, mermaid architecture, honest comparison table, usage, troubleshooting, FAQ, roadmap, status line), CHANGELOG, issue forms, PR template, CODE_OF_CONDUCT, SUPPORT, CI workflow (SHA-pinned actions, `contents: read`), GEMINI.md + Copilot + Cursor pointers to AGENTS.md.
 - [docs] Reported `npm test` always failing (test:blob needed an argument) to the contracts session; fixed in 634f873.
@@ -46,6 +49,8 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 - [server] 5b18381: on start the bundler resumes receipt tracking for ops submitted before a restart, so their outcome and `AgentDeployed` agents still reach `/api/agents` and the world view. Test + server smoke with an existing data dir.
 
 ## Verified
+- [docs] Static site check (scripts in the session scratchpad): every page has one h1, a title and a description; JSON-LD parses; no missing alt text; 0 broken internal links. Markdown: 0 broken relative links in 14 files, 0 broken README anchors.
+- [docs] eth_getCode on BSC mainnet for 0xf39F…2266 and 0x7099…79C8 returns 0xef0100 8a67…408a (7702 delegation).
 - [docs] Clean clone quickstart, timed (12 min on a loaded 4-core Cloud Shell, mostly npm ci at 4 min and forge via-IR): `npm ci`, `git submodule update --init`, `forge build`, `forge test` 13/13 pass, `node scripts/check-abi.mjs` OK, `npm run build` OK. Foundry 1.5.1-stable.
 - [docs] `npm run test:server`: 31/31 pass. `npm run test:blob` (after 634f873): 10 keys match.
 - [docs] Landing page renders with valid JSON-LD on desktop and 390 px mobile (Playwright); built site has robots, sitemap, security.txt, llms.txt, llms-full.txt.
@@ -62,7 +67,6 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 ## Skipped
 - [docs] CODEOWNERS → single maintainer, adds nothing.
 - [docs] FUNDING.yml / sponsors section → owner hasn't said the project accepts support.
-- [docs] Translated READMEs → deferred to backlog; English README still changing today.
 - [docs] A2A agent card / MCP for this repo → the project exposes no agent endpoint or MCP server; nothing truthful to describe. (pq-agent-market has the MCP server.)
 - [server] JSON logging / metrics endpoint → one small service; timestamped lines + `/healthz` are proportionate (metrics in backlog).
 - [server] x402 on this server → EntryPoint already pays the bundler per op; a 402 layer adds nothing (pq-agent-market has x402).
@@ -81,8 +85,8 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 
 ## Backlog
 - [docs] (high/low) Deploy both Pages sites, then set GitHub homepage + social preview (see Awaiting owner).
-- [docs] (med/med) Translated READMEs (zh-CN first: BNB Chain's audience) once the English README settles.
-- [docs] (med/low) An HTML explainer page per repo for search ("post-quantum wallet on BNB Chain").
+- [docs] (med/med) More translated READMEs (ja, ko, es) after the zh-CN summary proves useful; keep them summaries so they don't drift.
+- [docs] (low/low) Social preview at GitHub's 1280×640 (the current card is 1200×630, which GitHub accepts).
 - [docs] (low/low) Link checker + markdown lint in CI once Actions billing is fixed.
 - [server] (med/low) Local nonce tracking for the executor (viem nonceManager) so a lagging fallback RPC can't return a stale pending nonce.
 - [server] (low/low) Resumed receipt tracking waits up to 180 s for long-dropped txs on every restart; mark ops with no receipt after an hour as dropped.
