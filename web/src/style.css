@@ -177,6 +177,16 @@ dialog::backdrop { background: rgba(3, 5, 9, 0.65); backdrop-filter: blur(3px); 
   .pill { display: none; }
 }
 @media (max-width: 680px) {
+  #world.no-webgl { padding: 70px 24px 420px; align-items: start; }
+  .btn { white-space: nowrap; }
+  #connect { padding: 6px 10px; font-size: 13px; }
+  h1 { font-size: 14px; }
+  .activity li { grid-template-columns: 1fr auto; grid-template-areas: "what link" "kind gas"; row-gap: 2px; }
+  .activity li > :nth-child(1) { grid-area: kind; }
+  .activity li > :nth-child(2) { grid-area: what; }
+  .activity li > :nth-child(3) { grid-area: gas; text-align: right; }
+  .activity li > :nth-child(4) { grid-area: link; }
+  .bottom .panel-head { flex-wrap: wrap; }
   .left, .right { position: fixed; left: 8px; right: 8px; width: auto; top: auto; bottom: 8px; max-height: 46vh; }
   .left { bottom: 206px; }
   .right { z-index: 6; }
