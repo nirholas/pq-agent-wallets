@@ -33,6 +33,7 @@ validateUserOp returns SIG_VALIDATION_FAILED rather than reverting, ERC-1271 dig
 and account, factory callable only via SenderCreator, no upgrade path, no owner bypass.
 
 ## Done
+- [docs] 12-14 (after the owner said "complete everything"): Discussions enabled on both repos, and the issue forms and SUPPORT point there (61ca9fc). Social card re-rendered at 1280×640 without the stale test count. Live check of every page, discovery file and the 404 on pq-agent-wallets.pages.dev: all as expected.
 - [docs] e1bfc59: `docs/launch/` launch kit (copy blocks, Show HN, thread, Reddit, LinkedIn, Product Hunt, article outline, video script, newsletter pitches, awesome-account-abstraction entries, checklist); README fork steps use a fresh bundler key because anvil accounts 0/1 carry EIP-7702 sweeper code on BSC mainnet (verified with eth_getCode); docs no longer hard-code test counts.
 - [docs] 54e0abe + c08d8b0: `/learn/post-quantum-wallet-bnb-chain/` explainer (TechArticle + Breadcrumb + FAQ JSON-LD), linked from the landing page, sitemap and llms.txt; meta descriptions ≤ 160 chars; landing stat "13/13 tests" replaced with a non-drifting one.
 - [docs] 577640f: `README.zh-CN.md` summary with a language switcher (English is authoritative).
@@ -90,11 +91,10 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 - [code] PWA manifest → visitors don't install a funding demo; low value.
 
 ## Awaiting owner
-- [docs] Deploy the site (needs the Cloudflare token; the Pages project `pq-agent-wallets` exists, currently 522):
+- [docs] DONE 12-14 by the server session: site deployed and homepage set. Redeploy after site changes:
   `node scripts/build-site.mjs /tmp/pqw-site && npx wrangler pages deploy /tmp/pqw-site --project-name pq-agent-wallets --branch main`
   then `gh repo edit nirholas/pq-agent-wallets --homepage https://pq-agent-wallets.pages.dev/`.
-- [docs] Upload `site/og.jpg` as the GitHub social preview (Settings → General → Social preview; there is no API for it).
-- [docs] Enable GitHub Discussions if you want a Q&A space (Settings → Features). Issue forms point at issues until then.
+- [docs] Upload `site/og.jpg` (now 1280×640) as the GitHub social preview (Settings → General → Social preview; there is no API for it).
 - [docs] GitHub Actions are billing-locked on this account, so `.github/workflows/ci.yml` won't run until billing is fixed.
 - [docs] Post the launch kit in `docs/launch/` and submit the listings it names.
 - [server] Mainnet deploy, needs the funded operator key (~/.config/pq-agent-wallets/operator.env, unfunded) and your go-ahead for unaudited verifier code:
@@ -104,7 +104,6 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 ## Backlog
 - [docs] (high/low) Deploy both Pages sites, then set GitHub homepage + social preview (see Awaiting owner).
 - [docs] (med/med) More translated READMEs (ja, ko, es) after the zh-CN summary proves useful; keep them summaries so they don't drift.
-- [docs] (low/low) Re-render `site/og.jpg` at GitHub's 1280×640 and drop the "13 forge tests" text (there are now 25). It needs a headless browser; /tmp was too full on 12-14. The template is `site/og` HTML in the docs session's scratchpad; regenerate from the landing hero.
 - [docs] (low/low) Link checker + markdown lint in CI once Actions billing is fixed.
 - [server] (low/low) JSONL compaction for data/; /metrics (submitted, rejected by reason, bundler balance) if you want monitoring.
 - [code] (high/high) Run the precompile path end to end on a single-validator Parlia devnet built from bsc#3917 (PtolemyPQ after Jenner); today it is covered by the Go test in `bsc/` and a shim test.
