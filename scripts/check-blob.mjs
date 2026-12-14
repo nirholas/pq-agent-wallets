@@ -35,7 +35,7 @@ cases.push(["t1 all zero", zeroT1], ["t1 all 1023", maxT1]);
 
 let failed = 0;
 for (const [label, pk] of cases) {
-  const expected = execFileSync("python3", ["-I", script], { input: bytesToHex(pk) }).toString().trim();
+  const expected = execFileSync("python3", ["-I", "-B", script], { input: bytesToHex(pk) }).toString().trim();
   const actual = bytesToHex(buildPkBlob(pk));
   if (actual !== expected) {
     failed++;

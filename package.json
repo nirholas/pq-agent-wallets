@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "start": "node server/index.js",
-    "test": "npm run test:server && npm run test:contracts",
+    "test": "npm run test:server && npm run test:blob && npm run test:contracts",
     "test:server": "node --test \"test/*.test.mjs\"",
     "test:contracts": "cd contracts && forge test",
     "test:blob": "node scripts/check-blob.mjs",
