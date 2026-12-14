@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { createPublicClient, createWalletClient, defineChain, formatEther, http, parseEther } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
+import { entryPoint08Abi } from "viem/account-abstraction";
 import { agentKeyFromSeed, newAgentSeed } from "../shared/pq-signer.js";
 import { jsonRpc, openAgentWallet, saltFor } from "../shared/agent-wallet.js";
 
@@ -93,15 +94,22 @@ const r2 = await b.send([{ to: a.address, value: backToA }], { onStep: step("B c
 console.log(`3. B deployed and paid A  ${tx(r2.receipt.receipt.transactionHash)}  gas ${BigInt(r2.receipt.actualGasUsed)}  cost ${formatEther(BigInt(r2.receipt.actualGasCost))} BNB`);
 
 for (const [label, w] of [["A", a], ["B", b]]) {
-  const bal = await client.getBalance({ address: w.address });
-  const reserve = await w.maxGasCost();
-  if (bal <= reserve) {
-    console.log(`4. ${label} holds ${formatEther(bal)} BNB, below its gas reserve; nothing to sweep.`);
-    continue;
+  // withdrawAll returns the balance and the EntryPoint deposit (unused prefund) in one op.
+  try {
+    const r = await w.withdrawAll(funder.address, { onStep: step(`${label} sweep`) });
+    console.log(`4. ${label} swept everything to funder  ${tx(r.receipt.receipt.transactionHash)}  gas ${BigInt(r.receipt.actualGasUsed)}`);
+  } catch (e) {
+    if (e.code !== "NOTHING_TO_WITHDRAW") throw e;
+    console.log(`4. ${label} only holds its own gas; nothing to sweep.`);
   }
-  const r = await w.send([{ to: funder.address, value: bal - reserve }], { onStep: step(`${label} sweep`) });
-  console.log(`4. ${label} swept ${formatEther(bal - reserve)} BNB to funder  ${tx(r.receipt.receipt.transactionHash)}  gas ${BigInt(r.receipt.actualGasUsed)}`);
 }
-console.log(`final: A ${formatEther(await client.getBalance({ address: a.address }))} BNB, B ${formatEther(await client.getBalance({ address: b.address }))} BNB`);
+const left = async (w) => {
+  const [bal, dep] = await Promise.all([
+    client.getBalance({ address: w.address }),
+    client.readContract({ address: deployment.entryPoint, abi: entryPoint08Abi, functionName: "balanceOf", args: [w.address] }),
+  ]);
+  return `${formatEther(bal)} BNB + ${formatEther(dep)} deposit`;
+};
+console.log(`final: A ${await left(a)}, B ${await left(b)} (the deposit is the last op's unused prefund)`);
 keyA.close();
 keyB.close();

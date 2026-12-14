@@ -4,7 +4,7 @@ import {
 } from "viem";
 import { entryPoint08Abi } from "viem/account-abstraction";
 import { agentKeyFromSeed, newAgentSeed } from "../../shared/pq-signer.js";
-import { jsonRpc, openAgentWallet, saltFor } from "../../shared/agent-wallet.js";
+import { jsonRpc, openAgentWallet, planWithdrawAll, saltFor } from "../../shared/agent-wallet.js";
 import { accountAbi } from "../../shared/abi.js";
 import { colorsFor } from "./colors.js";
 
@@ -592,11 +592,12 @@ const STEP_TEXT = {
   mined: "Mined.",
 };
 
-async function runUserOp(m, calls, { label }) {
+async function runUserOp(m, calls, { label, withdrawAllTo } = {}) {
   const w = await walletFor(m);
   setBusy(m.address, "Preparing…");
   try {
-    const result = await w.send(calls, {
+    const run = withdrawAllTo ? (opts) => w.withdrawAll(withdrawAllTo, opts) : (opts) => w.send(calls, opts);
+    const result = await run({
       onStep: (s) => {
         state.progress = STEP_TEXT[s] ?? s;
         const p = document.getElementById("progress");
@@ -674,7 +675,7 @@ async function payDialog(from, presetTo) {
   openDialog(form);
 }
 
-async function confirmSpend(payer, to, value, { title = "Confirm payment", label } = {}) {
+async function confirmSpend(payer, to, value, { title = "Confirm payment", label, withdrawAll = false, amountText } = {}) {
   const w = await walletFor(payer);
   const reserve = await w.maxGasCost();
   const toName = nameOf(to) ?? (state.wallet && to === state.wallet.address ? "your connected wallet" : null);
@@ -683,7 +684,7 @@ async function confirmSpend(payer, to, value, { title = "Confirm payment", label
     confirmTable([
       ["From", el("span", {}, `${payer.name} `, el("span", { class: "mono muted" }, short(payer.address)))],
       ["To", el("span", {}, toName ? `${toName} ` : "", el("span", { class: "mono" }, to))],
-      ["Amount", `${formatEther(value)} BNB`],
+      ["Amount", amountText ?? `${formatEther(value)} BNB`],
       ["Network", `${config.chainName} (chain ${config.chainId})`],
       ["Gas, upper bound", `${bnb(reserve)} BNB prefund; you pay only what is used`],
       ["Signed with", "ML-DSA-44 in this browser"],
@@ -695,7 +696,10 @@ async function confirmSpend(payer, to, value, { title = "Confirm payment", label
         closeDialog();
         world.payment(payer.address, to, { color: 0xf3ba2f });
         try {
-          await runUserOp(payer, [{ to, value }], { label: label ?? `${payer.name} paid ${toName ?? short(to)} ${formatEther(value)} BNB` });
+          await runUserOp(payer, [{ to, value }], {
+            label: label ?? `${payer.name} paid ${toName ?? short(to)} ${formatEther(value)} BNB`,
+            withdrawAllTo: withdrawAll ? to : undefined,
+          });
         } catch (e) {
           toast(friendlyError(e), "err");
         }
@@ -706,9 +710,22 @@ async function confirmSpend(payer, to, value, { title = "Confirm payment", label
 async function withdrawDialog(m) {
   if (!state.wallet && !(await connect().catch((e) => (toast(friendlyError(e), "err"), null)))) return;
   const w = await walletFor(m);
-  const [balance, reserve] = await Promise.all([client.getBalance({ address: m.address }), w.maxGasCost()]);
-  if (balance <= reserve) return toast(`${m.name} holds ${bnb(balance)} BNB, which is within its gas reserve of ${bnb(reserve)} BNB. Nothing to withdraw.`, "err");
-  confirmSpend(m, state.wallet.address, balance - reserve, { title: `Withdraw from ${m.name}`, label: `Withdrew ${bnb(balance - reserve)} BNB from ${m.name}` });
+  const [balance, deposit, prefund] = await Promise.all([
+    client.getBalance({ address: m.address }),
+    client.readContract({ address: config.entryPoint, abi: entryPoint08Abi, functionName: "balanceOf", args: [m.address] }),
+    w.maxGasCost(),
+  ]);
+  // The upper-bound prefund gives a lower bound on what arrives; the real op uses less gas.
+  const plan = planWithdrawAll({ balance, deposit, prefund });
+  if (plan.total <= 0n) {
+    return toast(`${m.name} holds ${bnb(balance + deposit)} BNB, which only covers its own gas. Nothing to withdraw.`, "err");
+  }
+  confirmSpend(m, state.wallet.address, plan.total, {
+    title: `Withdraw everything from ${m.name}`,
+    withdrawAll: true,
+    amountText: `At least ${bnb(plan.total)} BNB: the wallet balance${plan.fromDeposit > 0n ? " plus its EntryPoint deposit" : ""}, minus this operation's gas`,
+    label: `Withdrew everything from ${m.name}`,
+  });
 }
 
 function signDialog(m) {

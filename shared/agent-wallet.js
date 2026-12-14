@@ -3,7 +3,7 @@
 // the browser and in Node (scripts/e2e.mjs).
 
 import {
-  concat, encodeFunctionData, formatEther, getContractAddress, keccak256, numberToHex, toHex, zeroHash, size,
+  concat, encodeFunctionData, formatEther, getContractAddress, hexToBytes, keccak256, numberToHex, toHex, zeroHash, size,
 } from "viem";
 import { entryPoint08Abi, toPackedUserOperation } from "viem/account-abstraction";
 import { accountAbi, factoryAbi } from "./abi.js";
@@ -16,6 +16,13 @@ const DRAFT = {
   creation: { verificationGasLimit: 10_000_000n, callGasLimit: 600_000n, preVerificationGas: 800_000n },
 };
 
+/** EVM calldata cost: 16 gas per non-zero byte, 4 per zero byte. */
+function calldataGas(hex) {
+  let gas = 0n;
+  for (const b of hexToBytes(hex)) gas += b === 0 ? 4n : 16n;
+  return gas;
+}
+
 export function blobAddressOf(factory, blobHex) {
   return getContractAddress({
     opcode: "CREATE2",
@@ -23,6 +30,19 @@ export function blobAddressOf(factory, blobHex) {
     salt: zeroHash,
     bytecodeHash: keccak256(concat([BLOB_INIT_PREFIX, blobHex])),
   });
+}
+
+/**
+ * How much of a full withdrawal comes from the EntryPoint deposit and how much from the
+ * account's balance. EntryPoint takes the prefund from the deposit first and asks the
+ * account for the rest during validation, so: deposit >= prefund leaves the whole balance
+ * free; otherwise the shortfall comes out of the balance.
+ */
+export function planWithdrawAll({ balance, deposit, prefund }) {
+  const fromDeposit = deposit > prefund ? deposit - prefund : 0n;
+  const shortfall = prefund > deposit ? prefund - deposit : 0n;
+  const fromBalance = balance > shortfall ? balance - shortfall : 0n;
+  return { fromDeposit, fromBalance, total: fromDeposit + fromBalance };
 }
 
 export function saltFor(name, seedHex) {
@@ -114,6 +134,11 @@ export async function openAgentWallet({ client, bundler, deployment, key, salt, 
   };
 
   /** Builds, measures, signs and submits one UserOperation. `onStep` reports progress. */
+  /**
+   * `calls` is an array, or a function `({ balance, deposit, prefund }) => calls` that is
+   * called once for the draft and again with the final prefund, so amounts can be sized to
+   * exactly what the UserOperation leaves (see withdrawAll).
+   */
   async function send(calls, { onStep = () => {} } = {}) {
     const deployed = await isDeployed();
     const [nonce, gasPrice] = await Promise.all([
@@ -125,8 +150,11 @@ export async function openAgentWallet({ client, bundler, deployment, key, salt, 
       client.getBalance({ address }),
       client.readContract({ address: entryPoint, abi: entryPoint08Abi, functionName: "balanceOf", args: [address] }),
     ]);
-    const spend = calls.reduce((sum, c) => sum + (c.value ?? 0n), 0n);
-    const need = (limits.verificationGasLimit + limits.callGasLimit + limits.preVerificationGas) * gasPrice + spend;
+    const prefundOf = (l) => (l.verificationGasLimit + l.callGasLimit + l.preVerificationGas) * gasPrice;
+    const callsFor = (prefund) => (typeof calls === "function" ? calls({ balance, deposit, prefund }) : calls);
+    const draftCalls = callsFor(prefundOf(limits));
+    const spend = draftCalls.reduce((sum, c) => sum + (c.value ?? 0n), 0n);
+    const need = prefundOf(limits) + spend;
     if (balance + deposit < need) {
       throw Object.assign(
         new Error(`The agent wallet holds ${formatEther(balance + deposit)} BNB but needs ${formatEther(need)} BNB ` +
@@ -137,7 +165,7 @@ export async function openAgentWallet({ client, bundler, deployment, key, salt, 
     const base = {
       sender: address,
       nonce,
-      callData: encodeCalls(calls),
+      callData: encodeCalls(draftCalls),
       maxFeePerGas: gasPrice,
       maxPriorityFeePerGas: gasPrice,
       ...(deployed
@@ -155,12 +183,19 @@ export async function openAgentWallet({ client, bundler, deployment, key, salt, 
     onStep("estimate");
     const est = await bundler("eth_estimateUserOperationGas", [toRpcUserOperation(draft), entryPoint]);
     onStep("sign");
-    const signed = await sign({
-      ...base,
+    const final = {
       verificationGasLimit: BigInt(est.verificationGasLimit),
       callGasLimit: BigInt(est.callGasLimit),
       preVerificationGas: BigInt(est.preVerificationGas),
-    });
+    };
+    // Amounts may depend on the prefund; only values change, so the measured gas still holds.
+    const finalCalls = typeof calls === "function" ? callsFor(prefundOf(final)) : draftCalls;
+    const finalCallData = encodeCalls(finalCalls);
+    // Re-sized amounts can turn zero bytes into non-zero ones; the bundler prices calldata
+    // into preVerificationGas, so carry any increase over from the measured draft.
+    const grew = calldataGas(finalCallData) - calldataGas(base.callData);
+    if (grew > 0n) final.preVerificationGas += grew;
+    const signed = await sign({ ...base, callData: finalCallData, ...final });
     onStep("submit", { userOpHash: signed.hash, bytes: size(signed.signature) });
     const returned = await bundler("eth_sendUserOperation", [toRpcUserOperation(signed), entryPoint]);
     if (returned.toLowerCase() !== signed.hash.toLowerCase()) throw new Error("Bundler returned an unexpected UserOperation hash.");
@@ -177,6 +212,24 @@ export async function openAgentWallet({ client, bundler, deployment, key, salt, 
     throw new Error(`No receipt for ${signed.hash} after 2 minutes. It may still land; check the explorer.`);
   }
 
+  /**
+   * Sends everything the agent holds to `to`, including its EntryPoint deposit (where
+   * unused gas prefund accumulates). Only the gas of this UserOperation stays behind:
+   * its unused prefund is refunded to the deposit after execution, as ERC-4337 requires.
+   */
+  function withdrawAll(to, options) {
+    return send((ctx) => {
+      const plan = planWithdrawAll(ctx);
+      if (plan.total <= 0n) throw Object.assign(new Error("Nothing to withdraw: the wallet only holds this operation's gas."), { code: "NOTHING_TO_WITHDRAW" });
+      // Always both calls (withdrawTo of 0 is valid), so the draft the bundler measures
+      // has the same shape as the final operation whatever the amounts turn out to be.
+      return [
+        { to: entryPoint, data: encodeFunctionData({ abi: entryPoint08Abi, functionName: "withdrawTo", args: [to, plan.fromDeposit] }) },
+        { to, value: plan.fromBalance },
+      ];
+    }, options);
+  }
+
   /** Upper bound of BNB the next UserOperation can draw for gas, at current prices. */
   async function maxGasCost() {
     const deployed = await isDeployed();
@@ -185,5 +238,5 @@ export async function openAgentWallet({ client, bundler, deployment, key, salt, 
     return (d.verificationGasLimit + d.callGasLimit + d.preVerificationGas) * gasPrice;
   }
 
-  return { address, pkBlob, isDeployed, send, maxGasCost, userOpHash };
+  return { address, pkBlob, isDeployed, send, withdrawAll, maxGasCost, userOpHash };
 }

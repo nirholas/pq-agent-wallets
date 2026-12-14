@@ -200,4 +200,55 @@ contract PQAgentEdgeTest is PQAgentBase {
         assertTrue(ok);
         assertEq(address(account).balance, before + 1 ether);
     }
+
+    // ------------------------------------------------------ full withdrawal (deposit + balance)
+
+    /// Mirrors shared/agent-wallet.js planWithdrawAll.
+    function _plan(uint256 balance, uint256 deposit, uint256 prefund)
+        internal
+        pure
+        returns (uint256 fromDeposit, uint256 fromBalance)
+    {
+        fromDeposit = deposit > prefund ? deposit - prefund : 0;
+        uint256 shortfall = prefund > deposit ? prefund - deposit : 0;
+        fromBalance = balance > shortfall ? balance - shortfall : 0;
+    }
+
+    function _withdrawAll(PQAgentAccount account, address payable to) internal returns (uint256 sent) {
+        PackedUserOperation memory op = _op(address(account), entryPoint.getNonce(address(account), 0), "", "");
+        uint256 prefund = (2_000_000 + 200_000 + 200_000) * 1 gwei; // _op's limits at 1 gwei
+        (uint256 fromDeposit, uint256 fromBalance) =
+            _plan(address(account).balance, entryPoint.balanceOf(address(account)), prefund);
+        PQAgentAccount.Call[] memory calls = new PQAgentAccount.Call[](fromDeposit > 0 ? 2 : 1);
+        uint256 i;
+        if (fromDeposit > 0) {
+            calls[i++] = PQAgentAccount.Call(
+                address(entryPoint), 0, abi.encodeWithSignature("withdrawTo(address,uint256)", to, fromDeposit)
+            );
+        }
+        calls[i] = PQAgentAccount.Call(to, fromBalance, "");
+        op.callData = abi.encodeCall(PQAgentAccount.executeBatch, (calls));
+        op.signature = _sign(EDGE_SEED, entryPoint.getUserOpHash(op));
+        uint256 before = to.balance;
+        _handle(op);
+        sent = to.balance - before;
+        assertEq(sent, fromDeposit + fromBalance, "recipient got exactly the plan");
+        assertEq(address(account).balance, 0, "balance fully withdrawn");
+        assertLt(entryPoint.balanceOf(address(account)), prefund, "only this op's unused prefund stays");
+    }
+
+    function test_withdrawAllDrainsDepositAndBalanceWhenDepositCoversPrefund() public {
+        (PQAgentAccount account,) = _deployAgent(EDGE_SEED);
+        entryPoint.depositTo{value: 0.5 ether}(address(account));
+        address payable to = payable(makeAddr("owner"));
+        uint256 sent = _withdrawAll(account, to);
+        assertGt(sent, 0.5 ether, "deposit came back");
+    }
+
+    function test_withdrawAllUsesBalanceWhenDepositIsShort() public {
+        (PQAgentAccount account,) = _deployAgent(EDGE_SEED);
+        assertLt(entryPoint.balanceOf(address(account)), (2_000_000 + 200_000 + 200_000) * 1 gwei);
+        address payable to = payable(makeAddr("owner"));
+        _withdrawAll(account, to);
+    }
 }

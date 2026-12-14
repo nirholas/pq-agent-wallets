@@ -169,3 +169,88 @@ test("send(): a deployed wallet sends no factory data; a mismatched hash from th
   });
   await assert.rejects(wallet.send([{ to: B }]), /unexpected UserOperation hash/);
 });
+
+test("planWithdrawAll: deposit above the prefund comes back; a short deposit is topped up from the balance", async () => {
+  const { planWithdrawAll } = await import("../shared/agent-wallet.js");
+  assert.deepEqual(planWithdrawAll({ balance: 100n, deposit: 50n, prefund: 20n }), { fromDeposit: 30n, fromBalance: 100n, total: 130n });
+  assert.deepEqual(planWithdrawAll({ balance: 100n, deposit: 5n, prefund: 20n }), { fromDeposit: 0n, fromBalance: 85n, total: 85n });
+  assert.deepEqual(planWithdrawAll({ balance: 10n, deposit: 0n, prefund: 20n }), { fromDeposit: 0n, fromBalance: 0n, total: 0n });
+  assert.deepEqual(planWithdrawAll({ balance: 7n, deposit: 20n, prefund: 20n }), { fromDeposit: 0n, fromBalance: 7n, total: 7n });
+});
+
+test("withdrawAll(): calls are re-sized with the final prefund and include EntryPoint.withdrawTo", async () => {
+  const key = agentKeyFromSeed(SEED);
+  const deposit = parseEther("0.01");
+  const balance = parseEther("0.02");
+  const client = {
+    async readContract({ functionName, args }) {
+      if (functionName === "getAddress") return A;
+      if (functionName === "getNonce") return 3n;
+      if (functionName === "balanceOf") return deposit;
+      if (functionName === "getUserOpHash") return keccak256(toHex(JSON.stringify(args[0], (_, v) => (typeof v === "bigint" ? v.toString() : v))));
+      throw new Error(`unexpected ${functionName}`);
+    },
+    getCode: async () => "0x60",
+    getBalance: async () => balance,
+    getGasPrice: async () => 1n,
+  };
+  const sent = [];
+  const wallet = await openAgentWallet({
+    client, deployment: { entryPoint: ENTRY_POINT, factory: FACTORY }, key, salt: saltFor("Atlas", SEED), name: "Atlas",
+    bundler: async (method, params) => {
+      if (method === "eth_estimateUserOperationGas") {
+        sent.push(params[0].callData);
+        return { preVerificationGas: "0x64", verificationGasLimit: "0x3e8", callGasLimit: "0xc8" }; // 100 + 1000 + 200
+      }
+      if (method === "eth_sendUserOperation") {
+        sent.push(params[0].callData);
+        throw new Error("stop after inspecting the final op");
+      }
+      throw new Error(`unexpected ${method}`);
+    },
+  });
+  await assert.rejects(wallet.withdrawAll(B), /stop after inspecting/);
+  const [draft, final] = sent.map((d) => decodeFunctionData({ abi: accountAbi, data: d }).args[0]);
+  assert.equal(final[0].target, ENTRY_POINT);
+  const withdraw = decodeFunctionData({ abi: [{ type: "function", name: "withdrawTo", inputs: [{ type: "address" }, { type: "uint256" }], outputs: [] }], data: final[0].data });
+  assert.equal(withdraw.args[1], deposit - 1300n, "deposit minus the final prefund (1300 gas at 1 wei)");
+  assert.equal(final[1].value, balance, "deposit covers the prefund, so the whole balance goes");
+  const draftWithdraw = decodeFunctionData({ abi: [{ type: "function", name: "withdrawTo", inputs: [{ type: "address" }, { type: "uint256" }], outputs: [] }], data: draft[0].data });
+  assert.ok(draftWithdraw.args[1] < withdraw.args[1], "the draft used the larger draft prefund");
+});
+
+test("withdrawAll(): draft and final keep one shape, and preVerificationGas grows with the final calldata", async () => {
+  const key = agentKeyFromSeed(SEED);
+  // Deposit below the draft prefund but above the final one: the draft withdraws 0 from
+  // the deposit, the final op a non-zero amount.
+  const deposit = 5000n;
+  const client = {
+    async readContract({ functionName, args }) {
+      if (functionName === "getAddress") return A;
+      if (functionName === "getNonce") return 1n;
+      if (functionName === "balanceOf") return deposit;
+      if (functionName === "getUserOpHash") return keccak256(toHex(JSON.stringify(args[0], (_, v) => (typeof v === "bigint" ? v.toString() : v))));
+      throw new Error(`unexpected ${functionName}`);
+    },
+    getCode: async () => "0x60",
+    getBalance: async () => parseEther("0.01"),
+    getGasPrice: async () => 1n,
+  };
+  const ops = [];
+  const wallet = await openAgentWallet({
+    client, deployment: { entryPoint: ENTRY_POINT, factory: FACTORY }, key, salt: saltFor("Atlas", SEED), name: "Atlas",
+    bundler: async (method, params) => {
+      ops.push(params[0]);
+      if (method === "eth_estimateUserOperationGas") return { preVerificationGas: "0x64", verificationGasLimit: "0x3e8", callGasLimit: "0xc8" };
+      throw new Error("stop");
+    },
+  });
+  await assert.rejects(wallet.withdrawAll(B), /stop/);
+  const [draft, final] = ops.map((op) => decodeFunctionData({ abi: accountAbi, data: op.callData }).args[0]);
+  assert.equal(draft.length, 2);
+  assert.equal(final.length, 2, "same shape as the measured draft");
+  const gas = (hex) => [...Buffer.from(hex.slice(2), "hex")].reduce((g, b) => g + (b === 0 ? 4n : 16n), 0n);
+  const grew = gas(ops[1].callData) - gas(ops[0].callData);
+  assert.equal(BigInt(ops[1].preVerificationGas), 100n + (grew > 0n ? grew : 0n), "calldata growth is added to the measured preVerificationGas");
+  assert.notEqual(final[0].data, draft[0].data, "the deposit withdrawal was re-sized");
+});
