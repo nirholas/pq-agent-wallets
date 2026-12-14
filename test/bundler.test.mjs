@@ -127,3 +127,12 @@ test("parseUserOperation validates every numeric field and refuses paymasters", 
   assert.throws(() => parseUserOperation({ ...rawOp(), paymaster: SENDER }), /Paymasters/);
   assert.throws(() => parseUserOperation(null), /Missing/);
 });
+
+test("a store write failure after submission still returns the hash", async () => {
+  const { store, executor, send } = make();
+  store.recordUserOp = () => { throw new Error("ENOSPC: no space left on device"); };
+  const hash = await send(rawOp());
+  assert.match(hash, /^0x[0-9a-f]{64}$/);
+  assert.equal(executor.sent.length, 1);
+  await assert.rejects(send(rawOp({ nonce: 1n })), /in flight/, "the agent stays reserved until its receipt");
+});

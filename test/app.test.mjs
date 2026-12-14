@@ -147,3 +147,16 @@ test("A8: internal errors are not echoed to clients", () => {
 test("unknown methods get 405", async () => {
   assert.equal((await fetch(`${base}/`, { method: "DELETE" })).status, 405);
 });
+
+test("warns once when proxy headers arrive without TRUST_PROXY", async () => {
+  const errors = [];
+  const handle = createApp({ config, chain, bundler, store, bundlerAddress: BUNDLER, log: { info() {}, error: (m) => errors.push(m) } });
+  const s = createServer(handle);
+  await new Promise((r) => s.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${s.address().port}/rpc`;
+  for (let i = 0; i < 2; i++) {
+    await fetch(url, { method: "POST", headers: { "cf-connecting-ip": "1.2.3.4" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId" }) });
+  }
+  s.close();
+  assert.equal(errors.filter((m) => m.includes("TRUST_PROXY")).length, 1);
+});

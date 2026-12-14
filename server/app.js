@@ -116,9 +116,17 @@ export function createApp({ config, chain, bundler, store, bundlerAddress, log =
   const staticRoot = normalize(config.staticDir).replace(/[/\\]+$/, "");
   const assetsRoot = join(staticRoot, "assets") + sep;
   let health = null; // { at, body } cached so /healthz can't be used to burn RPC quota
+  let warnedProxy = false;
+  const ipOf = (req) => {
+    if (!config.trustProxy && !warnedProxy && (req.headers["cf-connecting-ip"] || req.headers["x-forwarded-for"])) {
+      warnedProxy = true;
+      log.error("requests carry proxy IP headers but TRUST_PROXY is unset: every client shares one rate-limit bucket. Set TRUST_PROXY=cloudflare (or xff) if your proxy sets them.");
+    }
+    return clientIp(req, config.trustProxy);
+  };
 
   async function handleJsonRpc(req, res, handler, limitFor) {
-    const ip = clientIp(req, config.trustProxy);
+    const ip = ipOf(req);
     let body;
     try {
       body = await readBody(req);
@@ -189,7 +197,7 @@ export function createApp({ config, chain, bundler, store, bundlerAddress, log =
   });
 
   async function healthz(req, res) {
-    if (!limiter.allow(clientIp(req, config.trustProxy), "health", config.limits.health)) {
+    if (!limiter.allow(ipOf(req), "health", config.limits.health)) {
       return send(res, 429, { ok: false, error: "rate limited" });
     }
     if (!health || Date.now() - health.at > HEALTH_CACHE_MS) {

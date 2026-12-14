@@ -258,10 +258,16 @@ export function createBundler({ chain, executor, config, store, log = console })
     queue = submission;
     const txHash = await submission;
 
+    // The transaction is out: from here nothing may throw back to the client, or it would
+    // retry an op that is already on its way.
     inflight.set(hash, { op, txHash, submittedAt: Date.now() });
-    store.recordUserOp({
-      userOpHash: hash, sender: op.sender, txHash, creation: Boolean(op.factory), calls: describeCalls(op.callData), submittedAt: Date.now(),
-    });
+    try {
+      store.recordUserOp({
+        userOpHash: hash, sender: op.sender, txHash, creation: Boolean(op.factory), calls: describeCalls(op.callData), submittedAt: Date.now(),
+      });
+    } catch (e) {
+      log.error?.(`store write for ${hash} failed (op was submitted in ${txHash}): ${e.message}`);
+    }
     log.info?.(`userop ${hash} sender ${op.sender} tx ${txHash}`);
     const tracked = trackReceipt(hash, txHash)
       .catch((e) => log.error?.(`receipt tracking ${hash}: ${e.shortMessage ?? e.message}`))
@@ -306,7 +312,6 @@ export function createBundler({ chain, executor, config, store, log = console })
     const receipt = await chain.waitForTransactionReceipt({ hash: txHash, timeout: 180_000 });
     const parsed = parseReceipt(hash, receipt);
     const entry = inflight.get(hash);
-    inflight.delete(hash);
     if (!parsed) {
       store.recordUserOp({ userOpHash: hash, txHash, failed: true, status: receipt.status, blockNumber: Number(receipt.blockNumber) });
       return;
