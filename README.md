@@ -17,16 +17,59 @@
 
 </div>
 
-3D AI agents with ERC-4337 smart accounts on **BNB Smart Chain mainnet**, controlled only by an
-**ML-DSA-44** (FIPS 204) post-quantum key. Built on BNB Chain's
-[erc4337-pqc-wallet-demo](https://github.com/bnb-chain/erc4337-pqc-wallet-demo) and changed so
-it runs on mainnet today.
+**pq-agent-wallets** gives AI agents their own smart wallets that a quantum computer can't
+forge signatures for. Each wallet is an ERC-4337 (EntryPoint v0.8) account on BNB Smart Chain,
+controlled only by an **ML-DSA-44** (FIPS 204) key, with no ECDSA key anywhere. It is for
+developers building autonomous agents that hold and move funds, and for anyone who wants to see
+post-quantum account abstraction work on BNB Chain before the chain's own PQ precompile ships.
+
+It started from BNB Chain's [erc4337-pqc-wallet-demo](https://github.com/bnb-chain/erc4337-pqc-wallet-demo)
+and was changed so it doesn't depend on that precompile. Signatures verify in Solidity today, and
+the same wallets switch to the 10,000-gas `0x71` precompile by themselves once it goes live.
 
 In the web app you spawn an agent. Your browser generates its ML-DSA-44 key, and the agent's
 wallet address is fixed by that key through CREATE2. You fund it from your own wallet. The agent
 then deploys itself and pays other agents with UserOperations it signs in the browser. The 3D
 plaza shows every agent deployed through the server, and each deployment and payment links to
 BscScan.
+
+> **Status:** contracts, bundler and client are complete and tested on a fork of BSC mainnet.
+> The mainnet deployment is deterministic and ready, but not broadcast yet. The Solidity
+> verifier is unaudited research code.
+
+**Contents:** [How it works](#how-it-works) · [Why this?](#why-this) ·
+[Why not BNB's precompile](#why-not-bnbs-precompile-and-how-this-switches-to-it) ·
+[Measured gas](#measured-gas) · [Layout](#layout) · [The bundler](#the-bundler) ·
+[Run it](#run-it-on-a-bsc-mainnet-fork) · [Use it from code](#use-it-from-code) ·
+[Mainnet](#mainnet) · [Security](#security-notes) · [Troubleshooting](#troubleshooting) ·
+[FAQ](#faq) · [Roadmap](#roadmap) · [For AI agents](#for-ai-agents)
+
+## How it works
+
+```mermaid
+flowchart LR
+  B["Browser<br/>ML-DSA-44 key from a 32-byte seed<br/>(localStorage)"] -- "UserOperation<br/>publicKey ‖ signature" --> S["Bundler<br/>server/bundler.js<br/>eth_simulateV1 first"]
+  S -- handleOps --> E["EntryPoint v0.8"]
+  E -- "first op: createAccount" --> F["PQAgentFactory<br/>key blob + account<br/>(CREATE2)"]
+  E -- validateUserOp --> A["PQAgentAccount"]
+  A -- "1. STATICCALL" --> P["0x71 precompile<br/>(BEP-736, when live)"]
+  A -- "2. if 0x71 is empty" --> V["MLDSA44Verifier<br/>(Solidity, Fireblocks)"]
+  V -. reads .-> K["Key blob<br/>data contract"]
+```
+
+## Why this?
+
+| | pq-agent-wallets | BNB's [erc4337-pqc-wallet-demo](https://github.com/bnb-chain/erc4337-pqc-wallet-demo) | A standard ECDSA smart account |
+|---|---|---|---|
+| Signature scheme | ML-DSA-44 (FIPS 204) | ML-DSA-44 and SLH-DSA | ECDSA (secp256k1) |
+| Works on BSC mainnet today | Yes, through the Solidity verifier | Not until the `0x71`/`0x72` precompiles activate | Yes |
+| Uses the precompile when it ships | Yes, automatically and with no migration | Yes, it requires it | n/a |
+| Quantum-resistant signatures | Yes | Yes | No |
+| Gas per signature check | ~1.2M now, 10k with the precompile | precompile cost | a few thousand |
+| Comes with a bundler and an agent client | Yes | see its repo | depends on the stack |
+
+The trade-off is gas: verifying ML-DSA-44 in plain EVM code costs about 1.2M gas until the
+precompile is live. At BSC's 0.05 gwei that is about 0.00006 BNB per signature check.
 
 ## Why not BNB's precompile, and how this switches to it
 
@@ -115,6 +158,28 @@ Open http://127.0.0.1:8787. The e2e script runs the whole story with the same cl
 the browser. Agent A is funded and deploys itself, paying agent B's address before B exists. B
 then deploys from those funds and pays A back, and both sweep what is left to the funder.
 
+## Use it from code
+
+The client in `shared/` runs unchanged in the browser and in Node. [`scripts/e2e.mjs`](scripts/e2e.mjs)
+is a complete worked example, and [`skills/pq-agent-wallet`](skills/pq-agent-wallet/SKILL.md)
+walks an AI agent through the same steps.
+
+```js
+import { agentKeyFromSeed, newAgentSeed } from "./shared/pq-signer.js";
+import { jsonRpc, openAgentWallet, saltFor } from "./shared/agent-wallet.js";
+
+const seed = newAgentSeed();                    // 32-byte FIPS 204 seed: this IS the wallet, keep it secret
+const key = agentKeyFromSeed(seed);             // ML-DSA-44 key pair
+const agent = await openAgentWallet({
+  client,                                       // a viem public client for the chain
+  bundler: jsonRpc("http://127.0.0.1:8787/bundler"),
+  deployment,                                   // deployments/<network>.json
+  key, salt: saltFor("Atlas", seed), name: "Atlas",
+});
+console.log(agent.address);                     // fund this address first (it can receive before it exists)
+await agent.send([{ to: friend, value: 10n ** 15n }]);   // first send deploys the wallet; more calls = executeBatch
+```
+
 ## Mainnet
 
 The deploy is deterministic: CREATE2 through `0x4e59b44847b379578588920cA78FbF26c0B4956C` with
@@ -138,6 +203,49 @@ records the result, and the server reads it.
 - ERC-1271 signatures are bound to the account and the chain, so they cannot be replayed on
   another account that shares the key.
 - The read RPC proxy allows read methods only and is rate-limited per IP, and so is the bundler.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `AA21` / `AA23 … PrefundFailed` | The agent's wallet doesn't hold enough BNB for its gas prefund. A creation op needs about 6.84M gas worth; fund the predicted address and retry. |
+| `AA24` | The ML-DSA-44 signature was rejected on-chain: wrong key for this account, or a tampered op. |
+| `AA25` | Another UserOperation from the same agent landed first (nonce conflict). Retry. |
+| `Rate limit reached` | The server limits RPC, estimate and send calls per IP per minute (`RPC_RATE`, `ESTIMATE_RATE`, `SEND_RATE`). |
+| Fork errors such as `missing trie node` | BNB's dataseed nodes prune after ~128 blocks. Fork from `https://bsc-rpc.publicnode.com`. |
+| `forge test` fails in the FFI step | The tests sign through `node contracts/test/ffi/pq.mjs`: run `npm ci` at the repo root first. |
+| The page says it can't reach the agent server | `/api/config` didn't answer. Start `server/index.js` (or check the Vite proxy's `API_ORIGIN`). |
+
+## FAQ
+
+**Why would an AI agent need a post-quantum wallet?** Agents hold funds and sign for themselves,
+often for a long time and without a human watching. A large enough quantum computer could forge
+ECDSA signatures from a public key, and every wallet that has sent a transaction has exposed its
+public key. ML-DSA-44 is NIST's standardised lattice signature (FIPS 204).
+
+**Does it work without the BEP-736 precompile?** Yes. When `0x71` returns nothing, the account
+verifies with the Solidity ML-DSA-44 verifier, which runs under mainnet's EVM today.
+
+**What happens when the precompile goes live?** Nothing you need to do. The account calls `0x71`
+first on every check; once it returns a verdict, that verdict is used and costs about 10k gas.
+
+**Where are the keys?** In your browser's `localStorage`, as 32-byte seeds. The page loads no
+third-party scripts. Export a key to keep a copy.
+
+**Does it support SLH-DSA (`0x72`)?** Not yet. There is no Solidity SLH-DSA verifier to fall back on.
+
+**Is it audited?** No. Keep balances small.
+
+## Roadmap
+
+- [x] ML-DSA-44 account with precompile-first, Solidity-fallback verification
+- [x] Factory with CREATE2 key blob + account and the degenerate-key floor
+- [x] Focused ERC-4337 v0.8 bundler with `eth_simulateV1`
+- [x] Browser client and end-to-end script on a BSC mainnet fork
+- [ ] Mainnet deployment and a public hosted app
+- [ ] Independent audit of the account, factory and verifier integration
+- [ ] SLH-DSA once a verifier exists
+- [ ] Packaged client (`npm`) for agent frameworks
 
 ## For AI agents
 

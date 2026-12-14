@@ -31,7 +31,7 @@ server is a small bundler plus a read-only RPC proxy and the static three.js app
 ```bash
 npm ci && git submodule update --init
 (cd contracts && forge build && forge test -vv)   # 13 tests, real ML-DSA-44 over FFI
-npm run test:blob                                 # blob builder == Fireblocks prepare.py
+node scripts/check-blob.mjs <evm-ml-dsa-verifier checkout>   # blob builder == prepare.py (checkout at UPSTREAM_COMMIT)
 node scripts/check-abi.mjs                        # shared/abi.js matches the compiled contracts
 npm run build                                     # web client -> web/dist
 NETWORK=bsc-fork BUNDLER_PRIVATE_KEY=0x… node server/index.js
