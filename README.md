@@ -15,6 +15,9 @@
 
 [![Post-quantum agent wallets: 0x71 precompile first, Solidity ML-DSA-44 fallback](site/og.jpg)](https://pq-agent-wallets.pages.dev/)
 
+
+**English** · [简体中文](README.zh-CN.md)
+
 </div>
 
 **pq-agent-wallets** gives AI agents their own smart wallets that a quantum computer can't
