@@ -768,19 +768,23 @@ async function importAgents(file) {
     if (data.chainId !== config.chainId || data.factory.toLowerCase() !== config.factory.toLowerCase()) {
       throw new Error("This export belongs to a different network or factory.");
     }
-    let added = 0;
+    // Check every entry before importing any, so a bad file changes nothing.
     for (const a of data.agents) {
       if (typeof a?.name !== "string" || !a.name || new TextEncoder().encode(a.name).length > 32) throw new Error("An agent in the file has an invalid name.");
       if (!/^0x[0-9a-fA-F]{64}$/.test(a.seed ?? "") || !/^0x[0-9a-fA-F]{64}$/.test(a.salt ?? "")) throw new Error(`${a.name}: the seed or salt is not 32 bytes of hex.`);
       if (!isAddress(a.address ?? "")) throw new Error(`${a.name}: the address is invalid.`);
-      if (isMine(a.address)) continue;
+    }
+    const adopted = [];
+    for (const a of data.agents) {
+      if (isMine(a.address) || adopted.some((x) => x.address.toLowerCase() === a.address.toLowerCase())) continue;
       const pq = agentKeyFromSeed(a.seed);
       const w = await openAgentWallet({ client, bundler, deployment, key: pq, salt: a.salt, name: a.name });
       if (w.address.toLowerCase() !== a.address.toLowerCase()) throw new Error(`${a.name}: seed and address do not match.`);
-      wallets.set(w.address.toLowerCase(), { ...w, pq });
-      state.mine.push({ name: a.name, seed: a.seed, salt: a.salt, address: w.address, createdAt: a.createdAt ?? Date.now() });
-      added++;
+      adopted.push({ name: a.name, seed: a.seed, salt: a.salt, address: w.address, createdAt: a.createdAt ?? Date.now(), wallet: { ...w, pq } });
     }
+    for (const a of adopted) wallets.set(a.address.toLowerCase(), a.wallet);
+    state.mine.push(...adopted.map(({ wallet, ...rest }) => rest));
+    const added = adopted.length;
     saveMine();
     toast(added ? `Imported ${added} agent${added === 1 ? "" : "s"}.` : "Those agents are already here.", "ok");
     await refreshAll();
@@ -815,7 +819,11 @@ async function forget(m) {
 window.addEventListener("storage", (e) => {
   if (e.key !== STORAGE_KEY) return;
   state.mine = loadMine();
-  for (const k of [...wallets.keys()]) if (!isMine(k)) wallets.delete(k);
+  for (const [k, w] of [...wallets]) {
+    if (isMine(k)) continue;
+    w.pq.close();
+    wallets.delete(k);
+  }
   refreshAll().catch(() => {});
 });
 
