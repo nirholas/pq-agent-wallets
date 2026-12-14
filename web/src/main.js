@@ -42,6 +42,7 @@ function friendlyError(e) {
   if (/AA24/.test(msg)) return "The ML-DSA-44 signature was rejected on-chain.";
   if (/AA25/.test(msg)) return "Nonce conflict: another UserOperation from this agent landed first. Try again.";
   if (/Rate limit/i.test(msg)) return "Rate limit reached. Wait a minute and try again.";
+  if (/does not match the target chain|ChainMismatch|chain mismatch/i.test(msg)) return `Your wallet is on another network. Switch it to ${config.chainName} and try again.`;
   return msg;
 }
 
@@ -172,7 +173,12 @@ async function refreshChainFacts() {
 }
 
 async function refreshAll() {
-  await Promise.allSettled([refreshMine(), refreshWorld(), refreshActivity(), refreshChainFacts()]);
+  const results = await Promise.allSettled([refreshMine(), refreshWorld(), refreshActivity(), refreshChainFacts()]);
+  const failed = results.filter((r) => r.status === "rejected");
+  state.failures = failed.length ? (state.failures ?? 0) + 1 : 0;
+  if (state.failures === 2) toast("Can't reach the agent server or BNB Smart Chain right now. Balances may be stale; retrying every few seconds.", "err");
+  if (!failed.length && state.offline) toast("Back online.", "ok");
+  state.offline = state.failures >= 2;
   render();
 }
 
@@ -329,7 +335,7 @@ function renderInspector() {
       actions.append(btn("Pay", () => payDialog(mine), "btn primary small"));
       actions.append(btn("Fund", () => fundDialog(mine)));
       actions.append(btn("Sign statement", () => signDialog(mine)));
-      actions.append(btn("Withdraw", () => withdrawDialog(mine), "btn small", !state.wallet));
+      actions.append(btn("Withdraw", () => withdrawDialog(mine)));
     }
     actions.append(btn("Export key", () => exportAgents([mine]), "btn ghost small"));
     actions.append(btn("Forget", () => forget(mine), "btn danger small"));
@@ -350,7 +356,12 @@ function render() {
   renderMine();
   renderActivity();
   renderInspector();
-  $("#connect").textContent = state.wallet ? short(state.wallet.address) : "Connect wallet";
+  const wrong = state.wallet?.chainId && state.wallet.chainId !== CHAIN_HEX;
+  const connectBtn = $("#connect");
+  connectBtn.textContent = state.wallet ? (wrong ? "Wrong network" : short(state.wallet.address)) : "Connect wallet";
+  connectBtn.classList.toggle("danger", Boolean(wrong));
+  connectBtn.title = state.wallet ? "Wallet details, switch network or disconnect" : "Connect a wallet to fund agents";
+  document.body.classList.toggle("offline", Boolean(state.offline));
 }
 
 function select(address) {
@@ -360,6 +371,30 @@ function select(address) {
 }
 
 // ---------------------------------------------------------------- wallet
+
+const CHAIN_HEX = `0x${config.chainId.toString(16)}`;
+const walletFor0 = (address) => ({
+  address: getAddress(address),
+  chainId: null,
+  client: createWalletClient({ chain: chainDef, transport: custom(window.ethereum), account: getAddress(address) }),
+});
+
+/// Puts the wallet on this deployment's chain, adding BNB Smart Chain if the wallet lacks it.
+async function ensureChain() {
+  const eth = window.ethereum;
+  const current = await eth.request({ method: "eth_chainId" });
+  if (current?.toLowerCase() === CHAIN_HEX) return;
+  try {
+    await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CHAIN_HEX }] });
+  } catch (e) {
+    if (e.code !== 4902 || config.chainId !== 56) throw e;
+    await eth.request({
+      method: "wallet_addEthereumChain",
+      params: [{ chainId: CHAIN_HEX, chainName: "BNB Smart Chain", nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 }, rpcUrls: ["https://bsc-dataseed.bnbchain.org"], blockExplorerUrls: [config.explorer] }],
+    });
+  }
+  if (state.wallet) state.wallet.chainId = CHAIN_HEX;
+}
 
 async function connect() {
   const eth = window.ethereum;
@@ -371,27 +406,48 @@ async function connect() {
     return null;
   }
   const [address] = await eth.request({ method: "eth_requestAccounts" });
-  const hexId = `0x${config.chainId.toString(16)}`;
-  try {
-    await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: hexId }] });
-  } catch (e) {
-    if (e.code !== 4902) throw e;
-    await eth.request({
-      method: "wallet_addEthereumChain",
-      params: [{ chainId: hexId, chainName: config.chainName, nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 }, rpcUrls: ["https://bsc-dataseed.bnbchain.org"], blockExplorerUrls: [config.explorer] }],
-    });
-  }
-  state.wallet = { address: getAddress(address), client: createWalletClient({ chain: chainDef, transport: custom(eth), account: getAddress(address) }) };
+  if (!address) throw new Error("The wallet returned no account.");
+  state.wallet = walletFor0(address);
+  state.walletDisconnected = false;
+  await ensureChain();
+  state.wallet.chainId = (await eth.request({ method: "eth_chainId" }))?.toLowerCase() ?? null;
   if (!state.walletListeners) {
     state.walletListeners = true;
     eth.on?.("accountsChanged", (accs) => {
-      state.wallet = accs[0] ? { address: getAddress(accs[0]), client: createWalletClient({ chain: chainDef, transport: custom(eth), account: getAddress(accs[0]) }) } : null;
+      if (state.walletDisconnected) return;
+      state.wallet = accs[0] ? walletFor0(accs[0]) : null;
       render();
     });
-    eth.on?.("chainChanged", () => render());
+    eth.on?.("chainChanged", (id) => {
+      if (state.wallet) state.wallet.chainId = String(id).toLowerCase();
+      render();
+    });
   }
   render();
   return state.wallet;
+}
+
+function disconnect() {
+  // Wallets have no standard "disconnect" request; forget the account on this page.
+  state.wallet = null;
+  state.walletDisconnected = true;
+  render();
+  toast("Wallet disconnected from this page.", "ok");
+}
+
+function walletMenu() {
+  const w = state.wallet;
+  const wrong = w.chainId && w.chainId !== CHAIN_HEX;
+  openDialog(el("div", { class: "dlg" },
+    el("h3", {}, "Connected wallet"),
+    confirmTable([
+      ["Account", el("span", { class: "mono" }, w.address)],
+      ["Network", wrong ? el("span", { class: "warn-text" }, `Wrong network (chain ${parseInt(w.chainId, 16)})`) : `${config.chainName} (chain ${config.chainId})`],
+    ]),
+    el("div", { class: "buttons" },
+      el("button", { class: "btn ghost", onclick: () => (closeDialog(), disconnect()) }, "Disconnect"),
+      wrong ? el("button", { class: "btn primary", onclick: () => ensureChain().then(() => (closeDialog(), render()), (e) => toast(friendlyError(e), "err")) }, "Switch network") : null,
+      el("button", { class: "btn", onclick: closeDialog }, "Close"))));
 }
 
 // ---------------------------------------------------------------- dialogs
@@ -451,8 +507,17 @@ function confirmTable(rows) {
 }
 
 async function fundDialog(m) {
-  const w = await walletFor(m);
-  const reserve = await w.maxGasCost();
+  openDialog(el("div", { class: "dlg" }, el("h3", {}, `Fund ${m.name}`), el("div", { class: "skeleton", style: "width:70%" }), el("div", { class: "skeleton", style: "width:50%" })));
+  let w;
+  let reserve;
+  try {
+    w = await walletFor(m);
+    reserve = await w.maxGasCost();
+  } catch (e) {
+    closeDialog();
+    toast(`Couldn't read the gas price: ${friendlyError(e)}`, "err");
+    return;
+  }
   const suggested = reserve * 3n > parseEther("0.002") ? reserve * 3n : parseEther("0.002");
   const amount = el("input", { type: "number", min: "0", step: "0.0001", value: formatEther(suggested), inputmode: "decimal" });
   const err = el("p", { class: "muted", style: "margin:0" });
@@ -473,6 +538,8 @@ async function fundDialog(m) {
     if (!wallet) return;
     closeDialog();
     try {
+      setBusy(m.address, "Checking your wallet's network…");
+      await ensureChain();
       setBusy(m.address, "Confirm the transfer in your wallet…");
       // BSC prices gas with a legacy gasPrice; pass the network's current one rather than leave it to wallet heuristics.
       const gasPrice = await client.getGasPrice();
@@ -496,6 +563,7 @@ async function fundDialog(m) {
   el("label", {}, "Amount (BNB)", amount),
   err,
   el("p", { class: "note" }, "Or send BNB to this address from any wallet or exchange on BNB Smart Chain. The page picks the balance up automatically."),
+  el("p", { class: "note warn" }, "Real BNB on mainnet. Until BSC activates its ML-DSA precompile, signatures are checked by an unaudited Solidity verifier: keep balances small. Not financial advice."),
   el("div", { class: "buttons" },
     el("button", { type: "button", class: "btn ghost", onclick: () => navigator.clipboard.writeText(m.address).then(() => toast("Address copied", "ok")) }, "Copy address"),
     el("button", { class: "btn primary" }, state.wallet ? "Send from wallet" : "Connect and send")));
@@ -634,7 +702,7 @@ async function confirmSpend(payer, to, value, { title = "Confirm payment", label
 }
 
 async function withdrawDialog(m) {
-  if (!state.wallet) return toast("Connect a wallet to withdraw to it.", "err");
+  if (!state.wallet && !(await connect().catch((e) => (toast(friendlyError(e), "err"), null)))) return;
   const w = await walletFor(m);
   const [balance, reserve] = await Promise.all([client.getBalance({ address: m.address }), w.maxGasCost()]);
   if (balance <= reserve) return toast(`${m.name} holds ${bnb(balance)} BNB, which is within its gas reserve of ${bnb(reserve)} BNB. Nothing to withdraw.`, "err");
@@ -700,6 +768,9 @@ async function importAgents(file) {
     }
     let added = 0;
     for (const a of data.agents) {
+      if (typeof a?.name !== "string" || !a.name || new TextEncoder().encode(a.name).length > 32) throw new Error("An agent in the file has an invalid name.");
+      if (!/^0x[0-9a-fA-F]{64}$/.test(a.seed ?? "") || !/^0x[0-9a-fA-F]{64}$/.test(a.salt ?? "")) throw new Error(`${a.name}: the seed or salt is not 32 bytes of hex.`);
+      if (!isAddress(a.address ?? "")) throw new Error(`${a.name}: the address is invalid.`);
       if (isMine(a.address)) continue;
       const pq = agentKeyFromSeed(a.seed);
       const w = await openAgentWallet({ client, bundler, deployment, key: pq, salt: a.salt, name: a.name });
@@ -738,8 +809,16 @@ async function forget(m) {
 
 // ---------------------------------------------------------------- wire up
 
+// Another tab spawned, imported or forgot an agent: adopt its list so neither tab overwrites the other.
+window.addEventListener("storage", (e) => {
+  if (e.key !== STORAGE_KEY) return;
+  state.mine = loadMine();
+  for (const k of [...wallets.keys()]) if (!isMine(k)) wallets.delete(k);
+  refreshAll().catch(() => {});
+});
+
 $("#spawn").addEventListener("click", spawnDialog);
-$("#connect").addEventListener("click", () => connect().catch((e) => toast(friendlyError(e), "err")));
+$("#connect").addEventListener("click", () => (state.wallet ? walletMenu() : connect().catch((e) => toast(friendlyError(e), "err"))));
 $("#import").addEventListener("click", () => $("#import-file").click());
 $("#import-file").addEventListener("change", (e) => e.target.files[0] && importAgents(e.target.files[0]).finally(() => (e.target.value = "")));
 window.addEventListener("keydown", (e) => e.key === "Escape" && !dialog.open && select(null));

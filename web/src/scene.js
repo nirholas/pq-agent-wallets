@@ -111,7 +111,9 @@ export function createWorld({ canvas, labelRoot, onSelect }) {
   scene.add(pylon);
   const pylonLabelEl = document.createElement("div");
   pylonLabelEl.className = "agent-label";
-  pylonLabelEl.innerHTML = `<span class="dot" style="background:#f3ba2f"></span>EntryPoint v0.8`;
+  const pylonDot = document.createElement("span");
+  pylonDot.className = "dot gold";
+  pylonLabelEl.append(pylonDot, "EntryPoint v0.8");
   const pylonLabel = new CSS2DObject(pylonLabelEl);
   pylonLabel.position.set(0, 4, 0);
   pylon.add(pylonLabel);
@@ -210,8 +212,14 @@ export function createWorld({ canvas, labelRoot, onSelect }) {
       setHologram(entry, !entry.deployed);
     }
     entry.el.className = `agent-label${entry.deployed ? " deployed" : ""}${entry.mine ? " mine" : ""}${selected === key ? " selected" : ""}`;
-    entry.el.innerHTML = `<span class="dot"></span><span></span><span class="addr">${shortAddr(address)}</span>`;
-    entry.el.children[1].textContent = entry.name || "agent";
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    const nameEl = document.createElement("span");
+    nameEl.textContent = entry.name || "agent";
+    const addrEl = document.createElement("span");
+    addrEl.className = "addr";
+    addrEl.textContent = shortAddr(address);
+    entry.el.replaceChildren(dot, nameEl, addrEl);
     if (changedRing || !entry.placed) {
       entry.placed = true;
       layout();
