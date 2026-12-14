@@ -88,7 +88,7 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 ## Backlog
 - [docs] (high/low) Deploy both Pages sites, then set GitHub homepage + social preview (see Awaiting owner).
 - [docs] (med/med) More translated READMEs (ja, ko, es) after the zh-CN summary proves useful; keep them summaries so they don't drift.
-- [docs] (low/low) Social preview at GitHub's 1280×640 (the current card is 1200×630, which GitHub accepts).
+- [docs] (low/low) Re-render `site/og.jpg` at GitHub's 1280×640 and drop the "13 forge tests" text (there are now 25). It needs a headless browser; /tmp was too full on 12-14. The template is `site/og` HTML in the docs session's scratchpad; regenerate from the landing hero.
 - [docs] (low/low) Link checker + markdown lint in CI once Actions billing is fixed.
 - [server] (low/low) JSONL compaction for data/; /metrics (submitted, rejected by reason, bundler balance) if you want monitoring.
 
