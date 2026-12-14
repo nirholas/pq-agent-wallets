@@ -23,8 +23,25 @@ const { values: args } = parseArgs({
     "key-file": { type: "string" },
     fund: { type: "string", default: "0.003" },
     yes: { type: "boolean", default: false },
+    help: { type: "boolean", short: "h", default: false },
   },
 });
+if (args.help) {
+  console.log(`Usage: node scripts/e2e.mjs --rpc <url> --key-file <file> [--app <url>] [--fund 0.003] [--yes]
+
+Runs two agents through their whole life against a running server: fund A, A deploys
+and pays B's predicted address, B deploys and pays A, both sweep back to the funder.
+
+  --app <url>          the pq-agent-wallets server (default http://127.0.0.1:8787)
+  --rpc <url>          chain RPC the funder broadcasts through
+  --key-file <file>    file with FUNDER_PRIVATE_KEY=0x...
+  --fund <bnb>         BNB sent to agent A (default 0.003)
+  --yes                spend; without it the plan is printed and nothing is sent
+  -h, --help           show this help
+
+Exit codes: 0 success or dry run, 1 error.`);
+  process.exit(0);
+}
 if (!args.rpc || !args["key-file"]) throw new Error("Pass --rpc and --key-file.");
 const keyLine = readFileSync(args["key-file"], "utf8").split("\n").find((l) => l.startsWith("FUNDER_PRIVATE_KEY="));
 if (!keyLine) throw new Error("The key file has no FUNDER_PRIVATE_KEY= line.");

@@ -27,10 +27,28 @@ const { values: args } = parseArgs({
     rpc: { type: "string" },
     "key-file": { type: "string" },
     yes: { type: "boolean", default: false },
+    help: { type: "boolean", short: "h", default: false },
     "chain-name": { type: "string", default: "BNB Smart Chain" },
     explorer: { type: "string", default: "https://bscscan.com" },
   },
 });
+if (args.help) {
+  console.log(`Usage: node scripts/deploy.mjs --rpc <url> --key-file <file> [--network bsc-mainnet] [--yes]
+
+Deploys the Keccak-f[1600] helper, MLDSA44Verifier and PQAgentFactory through the
+deterministic CREATE2 deployer and writes deployments/<network>.json.
+
+  --rpc <url>          chain RPC to read from and broadcast to
+  --key-file <file>    file with DEPLOYER_PRIVATE_KEY=0x... (never pass keys as arguments)
+  --network <name>     deployment record name (default bsc-mainnet)
+  --chain-name <name>  display name stored in the record (default "BNB Smart Chain")
+  --explorer <url>     block explorer stored in the record (default https://bscscan.com)
+  --yes                broadcast; without it this is a dry run that prints addresses and cost
+  -h, --help           show this help
+
+Exit codes: 0 success or dry run, 1 error.`);
+  process.exit(0);
+}
 if (!args.rpc || !args["key-file"]) throw new Error("Pass --rpc and --key-file.");
 
 const root = new URL("..", import.meta.url);
