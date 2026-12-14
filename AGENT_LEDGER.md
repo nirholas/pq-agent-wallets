@@ -48,6 +48,14 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 - [server] f6e88bd: a failed store write after submission no longer errors a submitted op; one-time log warning when proxy headers arrive with TRUST_PROXY unset.
 - [server] 5b18381: on start the bundler resumes receipt tracking for ops submitted before a restart, so their outcome and `AgentDeployed` agents still reach `/api/agents` and the world view. Test + server smoke with an existing data dir.
 - [server] 05c5546: executor signs locally and the bundler sends raw bytes (tx hash known up front, "already known" = submitted, used nonces skipped, own nonce memory 30 s); dropped txs recorded as dropped; agents whose bundles revert on chain after passing simulation are paused 10 min. 6 tests.
+- [code] 634f873: `npm test` failed on every clean clone (`check-blob.mjs` required a path). It now defaults to `FIREBLOCKS_DIR`, then to `prepare.py` vendored at the pinned Fireblocks commit (cca262b, MIT, stdlib only), and checks fixed seeds, random keys and both degenerate t1 extremes. Every vendored `.sol` and the Keccak helper were compared byte for byte with upstream at that commit: identical. `up.sh` passes `TRUST_PROXY=cloudflare`.
+- [code] 677185b: `test/shared-crypto.test.mjs` + `test/shared-wallet.test.mjs` (17 tests): blob layout/tr, signer determinism and format, tamper rejection, `close()` wipes the key, a 300-key property test of the degenerate floor against an independent BigInt reference, CREATE2 blob address, salt, call encoding, JSON-RPC errors over HTTP, and `send()` (underfunded refused before signing; the final signature covers the exact packed UserOperation; a mismatched hash from the bundler is refused). `__pycache__` untracked and ignored, prepare.py runs with `-B`.
+- [code] 44cce0f: contract tests 13 -> 25. `PQAgentBase.sol` (shared setup), `PQAgentEdge.t.sol`: factory input validation, idempotent creation, one blob per key, fuzz CREATE2 parity, fuzz degenerate floor vs a bit-by-bit reference, `blobAddress` == JS `blobAddressOf` over FFI, wrong-length signatures fail as AA24 instead of reverting, a reverting verifier means rejected, ERC-1271 no replay across accounts sharing a key, batch atomicity (failed call fails the op, bundler still paid, nonce consumed), plain transfers.
+- [code] 8a4cdf0: client wrong-network handling (switch before funding, `chainChanged`, "Wrong network" header, wallet menu with Switch network/Disconnect; add-chain only for 56), import validation, offline badge after two failed refreshes, cross-tab sync, loading state in the fund dialog, Withdraw connects on demand, mainnet risk note, 3D labels without innerHTML, theme-color + noscript.
+- [code] 65032f1: `--help` for `deploy.mjs` and `e2e.mjs`.
+- [code] c8778c3: mobile layout (activity rows, header, no-WebGL notice) at 390 px.
+- [code] c13a0fd: three.js split into its own chunk via dynamic import; main bundle 833 KB -> 255 KB; a failed chunk load falls back to the no-WebGL view.
+- [code] 99ce96b: import is all-or-nothing; keys of agents another tab forgot are zeroed.
 
 ## Verified
 - [docs] Static site check (scripts in the session scratchpad): every page has one h1, a title and a description; JSON-LD parses; no missing alt text; 0 broken internal links. Markdown: 0 broken relative links in 14 files, 0 broken README anchors.
@@ -61,10 +69,14 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 - [server] Local smoke: `/` 200 with the CSP header, malformed path 400, `/healthz` 503 when the chain is unreachable, SIGTERM drains. Built bundle has no eval / `new Function` and only one same-origin module script, so the CSP fits.
 - [server] BSC mainnet fork (anvil over publicnode, block 139350734): `deploy.mjs` to the deterministic addresses, fixed server, `scripts/e2e.mjs` end to end. 2 creation ops (6.88M, 6.85M gas) and 2 payments (1.40M each) accepted and mined. Fresh bundler key netted +537,852 wei over the 4 ops: each op repaid at least its transaction cost.
 - [server] Re-ran the fork e2e after 05c5546 (raw signing): 4 bundles at bundler nonces 0–3, all mined; bundler net +8,457,296,077 wei. JS tests 60/60.
+- [code] `forge test` in a clean clone: 25/25 (13 + 12 edge/fuzz, 32 fuzz runs each). `npm run test:server` 60/60, `npm run test:blob` 10 keys equal, `check-abi` OK, `vite build` OK (all on main at 99ce96b's parent + rebase).
+- [code] Slither 0.11 on `src/` (vendor, lib and tests filtered, informational/optimization excluded): 4 results, all by design. arbitrary-send-eth and calls-loop in `_call`/`executeBatch` (EntryPoint-only, ML-DSA signed); uninitialized-local `large` (starts at 0 on purpose; not touched because bytecode fixes the addresses); missing-zero-check on `pkBlob` (only the factory creates accounts, with the blob it just deployed).
+- [code] BSC mainnet fork (publicnode, fresh keys funded with anvil_setBalance because anvil defaults carry 7702 code on BSC), server from main with the hardened bundler: `scripts/e2e.mjs` end to end (creation 6.88M/6.85M gas, payments 1.39M). Playwright with the real CSP active (wallet RPC via exposeFunction): malformed import refused, spawn, fund (wallet moved from chain 0x1 to 0x38 first), deploy, pay (payer excluded from recipients), ERC-1271 sign-and-verify returns Valid, disconnect. Export -> forget -> mixed file refused -> re-import restores the same address. Mobile 390x844: no horizontal overflow. Split bundle: scene chunk loads, agents render, no console errors.
 
 ## Failed
 - [server] First fork run used anvil key 1 as the bundler and lost 431,018,927 wei (exactly the 4 tx costs): 0x7099…79C8 carries EIP-7702 sweeper code on BSC mainnet, so EntryPoint's repayments were swept. Fork artifact, not a code bug; README now uses a fresh key (e1bfc59).
 - [server] `~/pq-agent-wallets/node_modules` (shared tree) is broken: `viem` symlinks into another session's scratchpad that lacks `abitype`, so forge FFI tests fail there. Left alone; a clean `npm ci` fixes it.
+- [code] Two Playwright screenshots timed out at 120 s while the machine sat at load 37-70 (other sessions' builds); the flows themselves passed, and screenshots were made non-fatal in the test harness.
 
 ## Skipped
 - [docs] CODEOWNERS → single maintainer, adds nothing.
@@ -73,6 +85,9 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 - [server] JSON logging / metrics endpoint → one small service; timestamped lines + `/healthz` are proportionate (metrics in backlog).
 - [server] x402 on this server → EntryPoint already pays the bundler per op; a 402 layer adds nothing (pq-agent-market has x402).
 - [server] Contract changes → owned by the contracts session; bytecode fixes the deterministic addresses.
+- [code] Invariant test suite for the contracts → no mutable protocol state beyond EntryPoint's nonce/deposit; fuzz + edge tests cover the account and factory.
+- [code] Initialising `large = 0` and a `pkBlob` zero-check (Slither) → would change bytecode and every deterministic address for no behaviour change.
+- [code] PWA manifest → visitors don't install a funding demo; low value.
 
 ## Awaiting owner
 - [docs] Deploy the site (needs the Cloudflare token; the Pages project `pq-agent-wallets` exists, currently 522):
@@ -84,6 +99,7 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 - [docs] Post the launch kit in `docs/launch/` and submit the listings it names.
 - [server] Mainnet deploy, needs the funded operator key (~/.config/pq-agent-wallets/operator.env, unfunded) and your go-ahead for unaudited verifier code:
   `node scripts/deploy.mjs --network bsc-mainnet --rpc https://bsc-dataseed.bnbchain.org --key-file ~/.config/pq-agent-wallets/operator.env` (dry run prints cost), then add `--yes`, commit `deployments/bsc-mainnet.json`, then `sudo bash /opt/pq-agents/up.sh` on the Oracle VM (already sets TRUST_PROXY=cloudflare).
+- [code] After the mainnet deploy, verify the three contracts on BscScan (needs an Etherscan v2 API key): `cd contracts && forge verify-contract <address> src/PQAgentFactory.sol:PQAgentFactory --chain bsc --constructor-args $(cast abi-encode 'c(address,address)' 0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108 0xa3a6EA96DbD656DA696fb3cE5554066C76Cec4d0) --etherscan-api-key $ETHERSCAN_API_KEY`, and the same for `src/vendor/fireblocks/MLDSA44Verifier.sol:MLDSA44Verifier` (constructor arg: helper 0xCE015dF0E796D07A550a7d9049C1E8ACEcc4C64F). The helper is raw code and can't be source-verified; its EXTCODEHASH is pinned in the verifier.
 
 ## Backlog
 - [docs] (high/low) Deploy both Pages sites, then set GitHub homepage + social preview (see Awaiting owner).
@@ -91,8 +107,13 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 - [docs] (low/low) Re-render `site/og.jpg` at GitHub's 1280×640 and drop the "13 forge tests" text (there are now 25). It needs a headless browser; /tmp was too full on 12-14. The template is `site/og` HTML in the docs session's scratchpad; regenerate from the landing hero.
 - [docs] (low/low) Link checker + markdown lint in CI once Actions billing is fixed.
 - [server] (low/low) JSONL compaction for data/; /metrics (submitted, rejected by reason, bundler balance) if you want monitoring.
+- [code] (high/high) Run the precompile path end to end on a single-validator Parlia devnet built from bsc#3917 (PtolemyPQ after Jenner); today it is covered by the Go test in `bsc/` and a shim test.
+- [code] (med/med) Withdraw also returns the EntryPoint deposit (unused prefund refunds accumulate there; ~0.0001 BNB per agent at 0.05 gwei). Needs `withdrawTo` sized to the deposit left after the op's own prefund.
+- [code] (med/high) A v2 factory that skips the 4.1M-gas key blob when `0x71` is live (creation ~2.8M gas). Changes bytecode, so new addresses: only worth it after PtolemyPQ activates.
+- [code] (low/med) SLH-DSA (`0x72`) once a Solidity verifier exists.
+- [code] (low/low) ML-DSA keygen/signing in a Web Worker; it takes 8-70 ms on the main thread today.
 
 ## Ideas for other repos
 - [docs] Same community kit (issue forms, PR template, SUPPORT, CODE_OF_CONDUCT, GEMINI.md + Copilot + Cursor pointers to AGENTS.md, CI with SHA-pinned actions and a read-only token) is reusable as is: see 21f56d5.
 - [server] `server/app.js`: TRUST_PROXY-gated client IP, bounded fixed-window limiter, CSP header set. `test/helpers.mjs`: offline fake chain for ERC-4337 bundler tests. Any bundler/relayer: refuse ops whose simulated repayment is below the tx cost. On mainnet forks, check anvil default accounts for 7702 code before using them as payees.
-
+- [code] `test/shared-crypto.test.mjs` pattern: check a packed-bit validator against an independent BigInt reference with a seeded PRNG and threshold-biased inputs. `contracts/test/PQAgentEdge.t.sol`: cross-language parity over FFI (Solidity CREATE2 vs the JS client). Playwright wallet harness that keeps CSP on by routing EIP-1193 calls through `page.exposeFunction`.
