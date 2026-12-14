@@ -18,6 +18,9 @@ const MAX_USER_OP_BYTES = 40_000;
 const PER_OP_OVERHEAD = 35_000n;
 const VERIFICATION_MARGIN_BPS = 1_200n; // +12%
 const CALL_MARGIN = 15_000n;
+// Added to the estimated preVerificationGas so a signed op still clears the send-time floor:
+// the floor is priced on the final op, whose gas fields encode to a few more non-zero bytes.
+const PVG_SLACK = 1_000n;
 const SIM_GAS = 30_000_000n;
 const BLOB_CODE_SIZE = 20545;
 
@@ -95,6 +98,10 @@ export function createBundler({ chain, executor, config, store, log = console })
   const { entryPoint, factory, verifier, chainId } = config;
   let queue = Promise.resolve();
   const inflight = new Map(); // userOpHash -> { op, txHash, submittedAt }
+  // Senders with an op being checked, submitted or mined. Reserved synchronously, before the
+  // first await in send(), so two concurrent sends for one agent can't both reach the chain.
+  const busySenders = new Set();
+  const tracking = new Set(); // receipt-tracking promises, awaited on shutdown
 
   async function assertAgent(op) {
     if (op.factory) {
@@ -185,7 +192,7 @@ export function createBundler({ chain, executor, config, store, log = console })
     if (!sim.success) throw new RpcError(-32521, `The agent's call would revert: ${sim.reason ?? "unknown reason"}`);
     const callGasLimit = await measureCallGas(op);
     const txCalldataGas = calldataGas(sim.data);
-    const preVerificationGas = 21_000n + txCalldataGas + PER_OP_OVERHEAD;
+    const preVerificationGas = 21_000n + txCalldataGas + PER_OP_OVERHEAD + PVG_SLACK;
     // Everything handleOps spent beyond intrinsic cost, which bounds validation (+ deployment) from above.
     const executed = sim.gasUsed - 21_000n - txCalldataGas;
     const verificationGasLimit = (executed * (10_000n + VERIFICATION_MARGIN_BPS)) / 10_000n;
@@ -203,11 +210,28 @@ export function createBundler({ chain, executor, config, store, log = console })
     const op = parseUserOperation(rawOp);
     await assertAgent(op);
     assertCallData(op);
-    if (size(handleOpsData(op)) > MAX_USER_OP_BYTES) throw new RpcError(-32602, "UserOperation too large.");
-    for (const [, entry] of inflight) {
-      if (isAddressEqual(entry.op.sender, op.sender)) throw new RpcError(-32602, "This agent already has a UserOperation in flight.");
+    const opData = handleOpsData(op);
+    if (size(opData) > MAX_USER_OP_BYTES) throw new RpcError(-32602, "UserOperation too large.");
+    // The bundler pays the outer transaction's intrinsic and calldata gas; EntryPoint pays it
+    // back only through preVerificationGas.
+    const minPreVerificationGas = 21_000n + calldataGas(opData) + PER_OP_OVERHEAD;
+    if (op.preVerificationGas < minPreVerificationGas) {
+      throw new RpcError(-32602, `preVerificationGas must be at least ${minPreVerificationGas}. Use eth_estimateUserOperationGas.`);
     }
+    const senderKey = op.sender.toLowerCase();
+    if (busySenders.has(senderKey)) throw new RpcError(-32602, "This agent already has a UserOperation in flight.");
+    busySenders.add(senderKey);
+    let handedOff = false;
+    try {
+      const hash = await submit(op);
+      handedOff = true;
+      return hash;
+    } finally {
+      if (!handedOff) busySenders.delete(senderKey);
+    }
+  }
 
+  async function submit(op) {
     const gasPrice = await chain.getGasPrice();
     if (op.maxFeePerGas < gasPrice || op.maxPriorityFeePerGas < gasPrice) {
       throw new RpcError(-32602, `maxFeePerGas and maxPriorityFeePerGas must be at least ${gasPrice} wei.`);
@@ -218,6 +242,12 @@ export function createBundler({ chain, executor, config, store, log = console })
 
     const sim = await simulateHandleOps(op);
     if (!sim.success) throw new RpcError(-32521, `The agent's call would revert: ${sim.reason ?? "unknown reason"}`);
+    // EntryPoint pays the beneficiary actualGasUsed at the op's gas price (at least
+    // min(maxFee, maxPriority)); the bundler pays the whole transaction at gasPrice.
+    const opGasPrice = op.maxFeePerGas < op.maxPriorityFeePerGas ? op.maxFeePerGas : op.maxPriorityFeePerGas;
+    if (sim.actualGasUsed === undefined || sim.actualGasUsed * opGasPrice < sim.gasUsed * gasPrice) {
+      throw new RpcError(-32602, "This UserOperation would not pay back the bundler's gas. Raise preVerificationGas.");
+    }
 
     const submission = queue.catch(() => {}).then(async () => {
       const gas = (sim.gasUsed * 120n) / 100n;
@@ -233,7 +263,15 @@ export function createBundler({ chain, executor, config, store, log = console })
       userOpHash: hash, sender: op.sender, txHash, creation: Boolean(op.factory), calls: describeCalls(op.callData), submittedAt: Date.now(),
     });
     log.info?.(`userop ${hash} sender ${op.sender} tx ${txHash}`);
-    trackReceipt(hash, txHash).catch((e) => log.error?.(`receipt tracking ${hash}: ${e.message}`));
+    const tracked = trackReceipt(hash, txHash)
+      .catch((e) => log.error?.(`receipt tracking ${hash}: ${e.shortMessage ?? e.message}`))
+      .finally(() => {
+        // Whatever happened (mined, reverted, timed out), the agent may send again.
+        inflight.delete(hash);
+        busySenders.delete(op.sender.toLowerCase());
+        tracking.delete(tracked);
+      });
+    tracking.add(tracked);
     return hash;
   }
 
@@ -353,5 +391,19 @@ export function createBundler({ chain, executor, config, store, log = console })
       }
     },
     inflightCount: () => inflight.size,
+    /**
+     * Resolves once every queued submission has reached the chain, then waits up to
+     * receiptWaitMs for their receipts. A receipt not recorded by then is still served later
+     * by eth_getUserOperationReceipt, which looks the transaction up by hash.
+     */
+    async drain(receiptWaitMs = 10_000) {
+      await queue.catch(() => {});
+      let timer;
+      await Promise.race([
+        Promise.allSettled([...tracking]),
+        new Promise((r) => { timer = setTimeout(r, receiptWaitMs); }),
+      ]);
+      clearTimeout(timer);
+    },
   };
 }
