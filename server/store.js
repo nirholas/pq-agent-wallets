@@ -23,8 +23,19 @@ export function openStore(dir) {
       }
     }
   };
-  const putAgent = (a) => agents.set(getAddress(a.account), { ...agents.get(getAddress(a.account)), ...a, account: getAddress(a.account) });
-  const putOp = (o) => ops.set(o.userOpHash.toLowerCase(), { ...ops.get(o.userOpHash.toLowerCase()), ...o });
+  // Sorted views are rebuilt only after a write, not on every API request.
+  let agentsView = null;
+  let opsView = null;
+  const putAgent = (a) => {
+    const account = getAddress(a.account);
+    agents.set(account, { ...agents.get(account), ...a, account });
+    agentsView = null;
+  };
+  const putOp = (o) => {
+    const key = o.userOpHash.toLowerCase();
+    ops.set(key, { ...ops.get(key), ...o });
+    opsView = null;
+  };
   replay(agentsFile, putAgent);
   replay(opsFile, putOp);
 
@@ -38,12 +49,11 @@ export function openStore(dir) {
       appendFileSync(opsFile, JSON.stringify(o) + "\n");
     },
     agent: (address) => agents.get(getAddress(address)),
-    agents: () => [...agents.values()].sort((a, b) => (b.blockNumber ?? 0) - (a.blockNumber ?? 0)),
+    agents: () => (agentsView ??= [...agents.values()].sort((a, b) => (b.blockNumber ?? 0) - (a.blockNumber ?? 0))),
     userOp: (hash) => ops.get(String(hash).toLowerCase()),
     recentUserOps: (limit = 50) =>
-      [...ops.values()]
+      (opsView ??= [...ops.values()]
         .filter((o) => o.blockNumber && o.success !== undefined)
-        .sort((a, b) => b.blockNumber - a.blockNumber)
-        .slice(0, limit),
+        .sort((a, b) => b.blockNumber - a.blockNumber)).slice(0, limit),
   };
 }

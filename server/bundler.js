@@ -365,6 +365,7 @@ export function createBundler({ chain, executor, config, store, log = console })
   }
 
   async function byHash(hash) {
+    if (typeof hash !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(hash)) throw new RpcError(-32602, "Invalid hash.");
     const rec = store.userOp(hash);
     if (!rec?.txHash) return null;
     const tx = await chain.getTransaction({ hash: rec.txHash }).catch(() => null);
