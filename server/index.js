@@ -2,7 +2,7 @@
 // (server/app.js) and drains in-flight work on SIGTERM / SIGINT.
 
 import { createServer } from "node:http";
-import { createPublicClient, createWalletClient, defineChain, fallback, http } from "viem";
+import { createPublicClient, defineChain, fallback, http } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { loadConfig } from "./config.js";
 import { openStore } from "./store.js";
@@ -35,8 +35,8 @@ const chainDef = defineChain({
 const transport = fallback(config.rpcUrls.map((url) => http(url, { timeout: 20_000, retryCount: 1 })));
 const chain = createPublicClient({ chain: chainDef, transport, pollingInterval: 750 });
 const account = privateKeyToAccount(config.bundlerKey);
-const executor = createWalletClient({ chain: chainDef, transport, account });
-executor.address = account.address;
+// Signs locally; the bundler sends the raw bytes itself (see broadcast() in bundler.js).
+const executor = { address: account.address, signTransaction: (tx) => account.signTransaction({ ...tx, chainId: config.chainId }) };
 const store = openStore(config.dataDir);
 const bundler = createBundler({ chain, executor, config, store, log });
 const resumed = bundler.resume();

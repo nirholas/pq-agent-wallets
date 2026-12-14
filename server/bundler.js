@@ -23,6 +23,11 @@ const CALL_MARGIN = 15_000n;
 const PVG_SLACK = 1_000n;
 const SIM_GAS = 30_000_000n;
 const BLOB_CODE_SIZE = 20545;
+// Reuse our own last nonce + 1 only this soon after sending: long enough to ride over an RPC
+// node whose pending count lags, short enough that a dropped transaction's gap heals itself.
+const NONCE_MEMORY_MS = 30_000;
+const NONCE_ERRORS = /nonce too low|nonce has already been used|replacement transaction underpriced/i;
+const KNOWN_TX_ERRORS = /already known|known transaction/i;
 
 export class RpcError extends Error {
   constructor(code, message, data) {
@@ -94,9 +99,21 @@ export function describeCalls(callData) {
   return list.map((c) => ({ to: getAddress(c.target), value: c.value.toString(), hasData: c.data !== "0x" }));
 }
 
-export function createBundler({ chain, executor, config, store, log = console }) {
+/**
+ * executor: { address, signTransaction(tx) -> serialized hex }. Transactions are signed here and
+ * sent raw, so the hash is known before broadcast and a resend of the same bytes is harmless.
+ */
+export function createBundler({
+  chain, executor, config, store, log = console,
+  clock = Date.now, receiptTimeoutMs = 180_000, penaltyMs = 10 * 60_000,
+}) {
   const { entryPoint, factory, verifier, chainId } = config;
   let queue = Promise.resolve();
+  let lastNonce = null;
+  let lastSentAt = 0;
+  // Senders whose last bundle passed simulation but reverted on chain (the bundler paid for it),
+  // for example because the same op was also sent to another bundler. sender -> until (ms).
+  const penalties = new Map();
   const inflight = new Map(); // userOpHash -> { op, txHash, submittedAt }
   // Senders with an op being checked, submitted or mined. Reserved synchronously, before the
   // first await in send(), so two concurrent sends for one agent can't both reach the chain.
@@ -219,6 +236,13 @@ export function createBundler({ chain, executor, config, store, log = console })
       throw new RpcError(-32602, `preVerificationGas must be at least ${minPreVerificationGas}. Use eth_estimateUserOperationGas.`);
     }
     const senderKey = op.sender.toLowerCase();
+    const until = penalties.get(senderKey);
+    if (until !== undefined) {
+      if (clock() < until) {
+        throw new RpcError(-32504, `This agent's last UserOperation reverted on chain after passing simulation. Try again in ${Math.ceil((until - clock()) / 1000)} s.`);
+      }
+      penalties.delete(senderKey);
+    }
     if (busySenders.has(senderKey)) throw new RpcError(-32602, "This agent already has a UserOperation in flight.");
     busySenders.add(senderKey);
     let handedOff = false;
@@ -253,7 +277,7 @@ export function createBundler({ chain, executor, config, store, log = console })
       const gas = (sim.gasUsed * 120n) / 100n;
       const balance = await chain.getBalance({ address: executor.address });
       if (balance < gas * gasPrice) throw new RpcError(-32500, "The bundler is out of gas money. Try again later.");
-      return executor.sendTransaction({ to: entryPoint, data: sim.data, gas, gasPrice, type: "legacy" });
+      return broadcast({ to: entryPoint, data: sim.data, gas, gasPrice, type: "legacy" });
     });
     queue = submission;
     const txHash = await submission;
@@ -269,7 +293,7 @@ export function createBundler({ chain, executor, config, store, log = console })
       log.error?.(`store write for ${hash} failed (op was submitted in ${txHash}): ${e.message}`);
     }
     log.info?.(`userop ${hash} sender ${op.sender} tx ${txHash}`);
-    const tracked = trackReceipt(hash, txHash)
+    const tracked = trackReceipt(hash, txHash, op.sender)
       .catch((e) => log.error?.(`receipt tracking ${hash}: ${e.shortMessage ?? e.message}`))
       .finally(() => {
         // Whatever happened (mined, reverted, timed out), the agent may send again.
@@ -308,12 +332,61 @@ export function createBundler({ chain, executor, config, store, log = console })
     return { opEvent, revertReason, opLogs };
   }
 
-  async function trackReceipt(hash, txHash) {
-    const receipt = await chain.waitForTransactionReceipt({ hash: txHash, timeout: 180_000 });
+  async function nextNonce() {
+    const pending = Number(await chain.getTransactionCount({ address: executor.address, blockTag: "pending" }));
+    if (lastNonce !== null && clock() - lastSentAt < NONCE_MEMORY_MS && lastNonce + 1 > pending) return lastNonce + 1;
+    return pending;
+  }
+
+  /** Signs and sends one transaction; moves past nonces the RPC wrongly reported as free. */
+  async function broadcast(tx) {
+    for (let attempt = 0; ; attempt++) {
+      const nonce = await nextNonce();
+      const serialized = await executor.signTransaction({ ...tx, nonce });
+      const txHash = keccak256(serialized);
+      try {
+        await chain.sendRawTransaction({ serializedTransaction: serialized });
+      } catch (e) {
+        const text = `${e.details ?? ""} ${e.shortMessage ?? ""} ${e.message ?? ""}`;
+        if (KNOWN_TX_ERRORS.test(text)) {
+          // These exact bytes are already in the pool: it is our transaction.
+        } else if (attempt < 2 && NONCE_ERRORS.test(text)) {
+          lastNonce = lastNonce === null ? nonce : Math.max(lastNonce, nonce);
+          lastSentAt = clock();
+          log.error?.(`nonce ${nonce} was already used; retrying with the next one`);
+          continue;
+        } else {
+          throw e;
+        }
+      }
+      lastNonce = nonce;
+      lastSentAt = clock();
+      return txHash;
+    }
+  }
+
+  async function trackReceipt(hash, txHash, sender) {
+    let receipt;
+    try {
+      receipt = await chain.waitForTransactionReceipt({ hash: txHash, timeout: receiptTimeoutMs });
+    } catch (e) {
+      const known = await chain.getTransaction({ hash: txHash }).then(
+        () => true,
+        (err) => err?.name !== "TransactionNotFoundError", // other errors: can't tell, assume known
+      );
+      if (known) throw e;
+      store.recordUserOp({ userOpHash: hash, txHash, failed: true, dropped: true });
+      log.error?.(`userop ${hash}: transaction ${txHash} was dropped before it was mined`);
+      return;
+    }
     const parsed = parseReceipt(hash, receipt);
     const entry = inflight.get(hash);
     if (!parsed) {
       store.recordUserOp({ userOpHash: hash, txHash, failed: true, status: receipt.status, blockNumber: Number(receipt.blockNumber) });
+      if (receipt.status === "reverted" && sender) {
+        penalties.set(sender.toLowerCase(), clock() + penaltyMs);
+        log.error?.(`userop ${hash}: bundle ${txHash} reverted on chain; ${sender} paused for ${penaltyMs / 1000} s`);
+      }
       return;
     }
     const { opEvent } = parsed;
@@ -404,7 +477,7 @@ export function createBundler({ chain, executor, config, store, log = console })
     resume() {
       const pending = store.unsettledUserOps?.() ?? [];
       for (const rec of pending) {
-        const tracked = trackReceipt(rec.userOpHash, rec.txHash)
+        const tracked = trackReceipt(rec.userOpHash, rec.txHash, rec.sender)
           .catch((e) => log.error?.(`resumed receipt ${rec.userOpHash}: ${e.shortMessage ?? e.message}`))
           .finally(() => tracking.delete(tracked));
         tracking.add(tracked);

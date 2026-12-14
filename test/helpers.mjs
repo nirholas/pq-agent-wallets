@@ -2,7 +2,8 @@
 // offline and deterministically.
 
 import {
-  concat, decodeFunctionData, encodeAbiParameters, encodeEventTopics, encodeFunctionData, keccak256, numberToHex, pad,
+  concat, decodeFunctionData, encodeAbiParameters, encodeEventTopics, encodeFunctionData, hexToString, keccak256, numberToHex,
+  pad, stringToHex,
 } from "viem";
 import { entryPoint08Abi } from "viem/account-abstraction";
 import { accountAbi } from "../shared/abi.js";
@@ -51,10 +52,25 @@ export function rawOp({ sender = SENDER, nonce = 0n, preVerificationGas = 200_00
  * Fake chain. `handleOpsGasUsed` is the simulated transaction's gasUsed; the op's
  * actualGasUsed defaults to what EntryPoint would charge: preVerificationGas + execution.
  */
-export function fakeChain({ handleOpsGasUsed = 1_500_000n, executionGas = 1_400_000n, actualGasUsed, receipt } = {}) {
+export function fakeChain({
+  handleOpsGasUsed = 1_500_000n, executionGas = 1_400_000n, actualGasUsed, receipt,
+  stalePending = false, rawError, txKnown = false,
+} = {}) {
   const calls = { simulate: 0 };
+  const usedNonces = new Set();
   const chain = {
     calls,
+    sent: [], // transactions the "network" accepted, decoded
+    async getTransactionCount() { return stalePending ? 0 : usedNonces.size; },
+    async sendRawTransaction({ serializedTransaction }) {
+      const tx = JSON.parse(hexToString(serializedTransaction));
+      const custom = rawError?.(tx);
+      if (custom) throw custom;
+      if (usedNonces.has(tx.nonce)) throw Object.assign(new Error("nonce too low"), { details: "nonce too low" });
+      usedNonces.add(tx.nonce);
+      chain.sent.push({ ...tx, gas: BigInt(tx.gas), gasPrice: BigInt(tx.gasPrice) });
+      return keccak256(serializedTransaction);
+    },
     receipt: receipt ?? (() => new Promise(() => {})), // default: never mined
     async getGasPrice() { return GAS_PRICE; },
     async getBalance() { return 10n ** 18n; },
@@ -90,20 +106,23 @@ export function fakeChain({ handleOpsGasUsed = 1_500_000n, executionGas = 1_400_
     },
     async waitForTransactionReceipt({ hash }) { return chain.receipt(hash); },
     async getTransactionReceipt() { return null; },
-    async getTransaction() { return null; },
+    async getTransaction() {
+      if (txKnown) return {};
+      throw Object.assign(new Error("Transaction could not be found."), { name: "TransactionNotFoundError" });
+    },
   };
   return chain;
 }
 
-export function fakeExecutor({ fail = false } = {}) {
-  const sent = [];
+/** Signs by JSON-encoding the transaction, which the fake chain decodes. */
+export function fakeExecutor() {
+  const signed = [];
   return {
     address: "0x9C25252D074FFf6d67Fe44D7AAfe11Bd67CcCda0",
-    sent,
-    async sendTransaction(tx) {
-      if (fail) throw new Error("nonce too low");
-      sent.push(tx);
-      return pad(numberToHex(sent.length), { size: 32 });
+    signed,
+    async signTransaction(tx) {
+      signed.push(tx);
+      return stringToHex(JSON.stringify(tx, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
     },
   };
 }
