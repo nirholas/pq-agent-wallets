@@ -180,7 +180,9 @@ await agent.send([{ to: friend, value: 10n ** 15n }]);  // signed with ML-DSA-44
   <div class="wrap">
     <p>MIT · open source by <a href="https://github.com/nirholas">nirholas</a> · <a href="https://github.com/nirholas/pq-agent-wallets">pq-agent-wallets</a> · sibling project <a href="https://pq-agent-market.pages.dev/">pq-agent-market</a> · <a href="/learn/post-quantum-wallet-bnb-chain/">learn</a> · <a href="/llms.txt">llms.txt</a> · <a href="/sitemap.xml">sitemap</a></p>
     <p>Builds on BNB Chain's <a href="https://github.com/bnb-chain/erc4337-pqc-wallet-demo">erc4337-pqc-wallet-demo</a>. ML-DSA-44 verifier by <a href="https://github.com/fireblocks-labs/evm-ml-dsa-verifier">Fireblocks Labs</a> (MIT, unaudited).</p>
-  </div>
+  <p id="privacy-note">Privacy: no analytics, ads, trackers or cookies. <span id="gpc-note" hidden>Opt-out preference signal honored.</span></p>
+<script>if (navigator.globalPrivacyControl === true) document.getElementById('gpc-note').hidden = false;</script>
+</div>
 </footer>
 </body>
 </html>
