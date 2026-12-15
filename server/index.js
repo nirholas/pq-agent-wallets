@@ -38,6 +38,7 @@ const account = privateKeyToAccount(config.bundlerKey);
 // Signs locally; the bundler sends the raw bytes itself (see broadcast() in bundler.js).
 const executor = { address: account.address, signTransaction: (tx) => account.signTransaction({ ...tx, chainId: config.chainId }) };
 const store = openStore(config.dataDir);
+for (const [name, c] of Object.entries(store.compacted)) log.info(`compacted ${name} log: ${c.before} lines -> ${c.after}`);
 const bundler = createBundler({ chain, executor, config, store, log });
 const resumed = bundler.resume();
 if (resumed) log.info(`tracking receipts for ${resumed} UserOperation(s) submitted before the restart`);

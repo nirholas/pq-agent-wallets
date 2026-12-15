@@ -20,7 +20,7 @@ server is a small bundler plus a read-only RPC proxy and the static three.js app
 | `contracts/helpers` | the Keccak-f[1600] helper runtime the verifier checks by `EXTCODEHASH` |
 | `contracts/test` | forge tests (`PQAgentBase.sol` shared setup, `PQAgent.t.sol`, `PQAgentEdge.t.sol` with fuzz and cross-language checks); `test/ffi/pq.mjs` signs and derives blob addresses with the same JS code as the browser |
 | `shared/` | `pq-signer.js`, `mldsa-blob.js`, `agent-wallet.js`, `abi.js` (browser and Node) |
-| `server/` | `app.js` (HTTP layer: RPC proxy, API, static, CSP), `bundler.js`, `config.js` (env, fails fast), `store.js`, `index.js` (entry) |
+| `server/` | `app.js` (HTTP layer: RPC proxy, API, `/healthz`, `/metrics`, static, CSP), `bundler.js`, `config.js` (env, fails fast), `store.js` (JSONL, compacts on start), `metrics.js` (Prometheus registry), `index.js` (entry) |
 | `test/` | offline JS tests (`node:test`): app, bundler, config, signer + blob (incl. a degenerate-key property test), wallet client |
 | `deployments/` | `<network>.json` deployment records; `test-fixture.json` for tests; see its README |
 | `web/` | three.js client, built with Vite |

@@ -137,6 +137,7 @@ export function memoryStore({ agents = [SENDER, SENDER_2] } = {}) {
     recordUserOp(o) { ops.push(o); },
     userOp: (h) => ops.find((o) => o.userOpHash.toLowerCase() === String(h).toLowerCase()),
     recentUserOps: () => [],
+    counts: () => ({ agents: agents.length, userOps: ops.length, mined: 0, failed: 0, pending: ops.length }),
   };
 }
 

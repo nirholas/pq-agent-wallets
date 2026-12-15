@@ -24,8 +24,16 @@ All notable changes to this project are listed here. The format follows
 - Web client: a wallet menu (switch network, disconnect), a "Wrong network" header, an offline
   badge, agents synced across tabs, and a risk note in the fund dialog.
 - `npm run test:blob` checks the blob builder against a vendored `prepare.py` on 10 keys, offline.
+- `GET /metrics` (Prometheus text): JSON-RPC calls by method and result, UserOperations submitted
+  and rejected by error code, 429s by bucket, bundler balance, chain block, in-flight operations,
+  agents and stored operations by state. Shares `/healthz`'s rate limit and 5-second chain cache.
+- README summaries in Japanese, Korean and Spanish, and `npm run check:links`.
+
 
 ### Changed
+- The JSONL store compacts itself on start once a log holds at least twice as many lines as
+  records (and 1,000 lines): one merged line per record, written to a temp file, fsynced and
+  renamed over the log.
 - The Docker base image moved to `node:26-slim`.
 
 ### Security

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore } from "../server/store.js";
@@ -86,6 +86,37 @@ test("resume() records ops and agents that were mined while the server was down"
     assert.equal(store.userOp(hash(7)).success, true);
     assert.equal(store.agent(A).name, "Atlas");
     assert.deepEqual(store.unsettledUserOps(), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("compacts a log that holds mostly superseded lines, atomically and losslessly", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pq-store-"));
+  try {
+    const s1 = openStore(dir, { compactMinLines: 10 });
+    for (let i = 1; i <= 5; i++) {
+      s1.recordUserOp({ userOpHash: hash(i), sender: A, txHash: hash(100 + i) });
+      s1.recordUserOp({ userOpHash: hash(i), blockNumber: i, success: i !== 3 });
+      s1.recordUserOp({ userOpHash: hash(i), actualGasUsed: String(1_000_000 + i) });
+    }
+    s1.recordUserOp({ userOpHash: hash(6), sender: B, txHash: hash(106) }); // still pending
+    s1.recordAgent({ account: A, name: "Atlas", blockNumber: 1 });
+    const before = readFileSync(join(dir, "userops.jsonl"), "utf8").trim().split("\n").length;
+    assert.equal(before, 16);
+
+    const s2 = openStore(dir, { compactMinLines: 10 });
+    assert.deepEqual(s2.compacted, { userOps: { before: 16, after: 6 } }, "the 1-line agents log is left alone");
+    assert.equal(readFileSync(join(dir, "userops.jsonl"), "utf8").trim().split("\n").length, 6);
+    assert.ok(!existsSync(join(dir, "userops.jsonl.compact")), "temp file renamed away");
+    assert.deepEqual(s2.counts(), { agents: 1, userOps: 6, mined: 4, failed: 1, pending: 1 });
+
+    const s3 = openStore(dir, { compactMinLines: 10 });
+    assert.deepEqual(s3.compacted, {}, "a compact log is not rewritten again");
+    assert.deepEqual(s3.userOp(hash(2)), s1.userOp(hash(2)));
+    assert.deepEqual(s3.unsettledUserOps().map((o) => o.userOpHash), [hash(6)]);
+    s3.recordUserOp({ userOpHash: hash(6), blockNumber: 9, success: true });
+    assert.equal(openStore(dir).userOp(hash(6)).blockNumber, 9, "appends after compaction replay");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

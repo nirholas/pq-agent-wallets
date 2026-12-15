@@ -160,3 +160,54 @@ test("warns once when proxy headers arrive without TRUST_PROXY", async () => {
   s.close();
   assert.equal(errors.filter((m) => m.includes("TRUST_PROXY")).length, 1);
 });
+
+test("/metrics: Prometheus text with RPC results, submissions, rejections and cached chain gauges", async () => {
+  let reads = 0;
+  const chain2 = {
+    async request() { return "0x1"; },
+    async getBlockNumber() { reads += 1; return 123n; },
+    async getBalance() { reads += 1; return 25n * 10n ** 15n; },
+  };
+  const bundler2 = {
+    inflightCount: () => 2,
+    handle: async (m) => {
+      if (m === "eth_sendUserOperation") return "0x" + "ab".repeat(32);
+      if (m === "eth_estimateUserOperationGas") throw new RpcError(-32521, "The agent's call would revert: nope");
+      return null;
+    },
+  };
+  const store2 = { agents: () => [], recentUserOps: () => [], counts: () => ({ agents: 4, userOps: 9, mined: 6, failed: 1, pending: 2 }) };
+  const srv = createServer(createApp({ config: { ...config, limits: { ...config.limits, send: 10, estimate: 10, health: 2 } }, chain: chain2, bundler: bundler2, store: store2, bundlerAddress: BUNDLER, log: { info() {}, error() {} } }));
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const call = (method) => fetch(`${url}/bundler`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: [] }) });
+    await call("eth_sendUserOperation");
+    await call("eth_estimateUserOperationGas");
+    await call("made_up_method");
+    const res = await fetch(`${url}/metrics`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-type"), "text/plain; version=0.0.4; charset=utf-8");
+    const text = await res.text();
+    for (const line of [
+      'wallets_jsonrpc_requests_total{endpoint="bundler",method="eth_sendUserOperation",result="ok"} 1',
+      'wallets_jsonrpc_requests_total{endpoint="bundler",method="eth_estimateUserOperationGas",result="-32521"} 1',
+      'wallets_jsonrpc_requests_total{endpoint="bundler",method="other",result="ok"} 1',
+      "wallets_userops_submitted_total 1",
+      'wallets_userops_rejected_total{code="-32521",method="eth_estimateUserOperationGas"} 1',
+      "wallets_bundler_balance_bnb 0.025",
+      "wallets_chain_block 123",
+      "wallets_chain_up 1",
+      "wallets_inflight_userops 2",
+      "wallets_agents 4",
+      'wallets_userops{state="mined"} 6',
+      'wallets_userops{state="pending"} 2',
+    ]) assert.ok(text.split("\n").includes(line), `missing: ${line}\n${text}`);
+    await fetch(`${url}/metrics`);
+    assert.equal(reads, 2, "the chain read is cached between scrapes");
+    assert.equal((await fetch(`${url}/metrics`)).status, 429, "shares the health rate limit");
+    assert.equal((await fetch(`${url}/healthz`)).status, 429);
+  } finally {
+    srv.close();
+  }
+});

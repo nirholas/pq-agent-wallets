@@ -5,6 +5,7 @@
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, normalize, sep } from "node:path";
 import { RpcError } from "./bundler.js";
+import { Metrics } from "./metrics.js";
 
 export const READ_METHODS = new Set([
   "eth_chainId", "net_version", "eth_blockNumber", "eth_call", "eth_getBalance", "eth_getCode",
@@ -112,11 +113,32 @@ function send(res, status, body, headers = {}) {
   res.end(data);
 }
 
-export function createApp({ config, chain, bundler, store, bundlerAddress, log = console, limiter = createRateLimiter() }) {
+const BUNDLER_METHODS = new Set(["eth_sendUserOperation", "eth_estimateUserOperationGas", "eth_getUserOperationByHash", "eth_getUserOperationReceipt", "eth_supportedEntryPoints", "eth_chainId"]);
+
+export function createApp({ config, chain, bundler, store, bundlerAddress, log = console, limiter = createRateLimiter(), metrics = new Metrics() }) {
   const staticRoot = normalize(config.staticDir).replace(/[/\\]+$/, "");
   const assetsRoot = join(staticRoot, "assets") + sep;
   let health = null; // { at, body } cached so /healthz can't be used to burn RPC quota
   let warnedProxy = false;
+
+  // GET /metrics. Counters are per process; gauges come from the store and the cached chain
+  // read that /healthz uses, so scraping costs at most one RPC round every HEALTH_CACHE_MS.
+  // Method labels are limited to known methods so arbitrary input can't grow the label set.
+  const m = {
+    jsonrpc: metrics.counter("wallets_jsonrpc_requests_total", "JSON-RPC calls by endpoint, method and result (ok or the JSON-RPC error code)"),
+    submitted: metrics.counter("wallets_userops_submitted_total", "UserOperations accepted by eth_sendUserOperation"),
+    rejected: metrics.counter("wallets_userops_rejected_total", "eth_sendUserOperation / eth_estimateUserOperationGas errors by method and JSON-RPC code (-32521 = the call would revert)"),
+    limited: metrics.counter("wallets_rate_limited_total", "Requests refused by the rate limiter, by bucket"),
+  };
+  metrics.gauge("wallets_bundler_balance_bnb", "Bundler account balance (from the cached health read)", () => (health?.body.ok ? Number(health.body.bundlerBalanceWei) / 1e18 : undefined));
+  metrics.gauge("wallets_chain_block", "Latest block seen by the health read", () => (health?.body.ok ? health.body.block : undefined));
+  metrics.gauge("wallets_chain_up", "1 if the last health read reached the chain", () => (health ? (health.body.ok ? 1 : 0) : undefined));
+  metrics.gauge("wallets_inflight_userops", "UserOperations submitted and waiting for a receipt", () => bundler.inflightCount());
+  metrics.gauge("wallets_agents", "Agent wallets the bundler has seen", () => store.counts().agents);
+  metrics.gauge("wallets_userops", "UserOperations in the store by state", () => {
+    const c = store.counts();
+    return ["mined", "failed", "pending"].map((state) => ({ labels: { state }, value: c[state] }));
+  });
   const ipOf = (req) => {
     if (!config.trustProxy && !warnedProxy && (req.headers["cf-connecting-ip"] || req.headers["x-forwarded-for"])) {
       warnedProxy = true;
@@ -125,7 +147,7 @@ export function createApp({ config, chain, bundler, store, bundlerAddress, log =
     return clientIp(req, config.trustProxy);
   };
 
-  async function handleJsonRpc(req, res, handler, limitFor) {
+  async function handleJsonRpc(req, res, endpoint, handler, limitFor) {
     const ip = ipOf(req);
     let body;
     try {
@@ -138,12 +160,24 @@ export function createApp({ config, chain, bundler, store, bundlerAddress, log =
         return rpcError(msg?.id, new RpcError(-32600, "Invalid request."));
       }
       const [bucket, perMinute] = limitFor(msg.method);
-      if (!limiter.allow(ip, bucket, perMinute)) return rpcError(msg.id, new RpcError(-32005, "Rate limit reached. Wait a minute."));
+      if (!limiter.allow(ip, bucket, perMinute)) {
+        m.limited.inc({ bucket });
+        return rpcError(msg.id, new RpcError(-32005, "Rate limit reached. Wait a minute."));
+      }
+      const method = READ_METHODS.has(msg.method) || BUNDLER_METHODS.has(msg.method) ? msg.method : "other";
       try {
-        return { jsonrpc: "2.0", id: msg.id, result: await handler(msg.method, msg.params ?? []) };
+        const result = await handler(msg.method, msg.params ?? []);
+        m.jsonrpc.inc({ endpoint, method, result: "ok" });
+        if (msg.method === "eth_sendUserOperation") m.submitted.inc();
+        return { jsonrpc: "2.0", id: msg.id, result };
       } catch (e) {
         if (!(e instanceof RpcError)) log.error(`${msg.method}: ${e.shortMessage ?? e.message}`);
-        return rpcError(msg.id, e);
+        const reply = rpcError(msg.id, e);
+        m.jsonrpc.inc({ endpoint, method, result: String(reply.error.code) });
+        if (msg.method === "eth_sendUserOperation" || msg.method === "eth_estimateUserOperationGas") {
+          m.rejected.inc({ method: msg.method, code: String(reply.error.code) });
+        }
+        return reply;
       }
     };
     if (Array.isArray(body)) {
@@ -196,10 +230,7 @@ export function createApp({ config, chain, bundler, store, bundlerAddress, log =
     bundler: bundlerAddress,
   });
 
-  async function healthz(req, res) {
-    if (!limiter.allow(ipOf(req), "health", config.limits.health)) {
-      return send(res, 429, { ok: false, error: "rate limited" });
-    }
+  async function refreshHealth() {
     if (!health || Date.now() - health.at > HEALTH_CACHE_MS) {
       try {
         const [block, balance] = await Promise.all([chain.getBlockNumber(), chain.getBalance({ address: bundlerAddress })]);
@@ -209,7 +240,24 @@ export function createApp({ config, chain, bundler, store, bundlerAddress, log =
         health = { at: Date.now(), status: 503, body: { ok: false, error: "chain unreachable" } };
       }
     }
+  }
+
+  async function healthz(req, res) {
+    if (!limiter.allow(ipOf(req), "health", config.limits.health)) {
+      m.limited.inc({ bucket: "health" });
+      return send(res, 429, { ok: false, error: "rate limited" });
+    }
+    await refreshHealth();
     return send(res, health.status, health.body);
+  }
+
+  async function metricsPage(req, res) {
+    if (!limiter.allow(ipOf(req), "health", config.limits.health)) {
+      m.limited.inc({ bucket: "health" });
+      return send(res, 429, { ok: false, error: "rate limited" });
+    }
+    await refreshHealth();
+    return send(res, 200, metrics.render(), { "content-type": "text/plain; version=0.0.4; charset=utf-8" });
   }
 
   return async function handle(req, res) {
@@ -221,10 +269,10 @@ export function createApp({ config, chain, bundler, store, bundlerAddress, log =
     }
     try {
       if (req.method === "POST" && pathname === "/rpc") {
-        return await handleJsonRpc(req, res, proxyRead, () => ["rpc", config.limits.rpc]);
+        return await handleJsonRpc(req, res, "rpc", proxyRead, () => ["rpc", config.limits.rpc]);
       }
       if (req.method === "POST" && pathname === "/bundler") {
-        return await handleJsonRpc(req, res, bundler.handle, (m) =>
+        return await handleJsonRpc(req, res, "bundler", bundler.handle, (m) =>
           m === "eth_sendUserOperation" ? ["send", config.limits.send]
             : m === "eth_estimateUserOperationGas" ? ["estimate", config.limits.estimate]
               : ["rpc", config.limits.rpc]);
@@ -233,6 +281,7 @@ export function createApp({ config, chain, bundler, store, bundlerAddress, log =
       if (req.method === "GET" && pathname === "/api/agents") return send(res, 200, { agents: store.agents().slice(0, 500) });
       if (req.method === "GET" && pathname === "/api/activity") return send(res, 200, { userOps: store.recentUserOps(60) });
       if (req.method === "GET" && pathname === "/healthz") return await healthz(req, res);
+      if (req.method === "GET" && pathname === "/metrics") return await metricsPage(req, res);
       if (req.method === "GET" || req.method === "HEAD") return serveStatic(req, res, pathname);
       send(res, 405, { error: "method not allowed" }, { allow: "GET, HEAD, POST" });
     } catch (e) {

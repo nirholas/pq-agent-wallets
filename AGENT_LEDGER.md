@@ -63,6 +63,13 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
   heading anchors in tracked Markdown, `--external` fetches URLs; currently 0 broken across 20 files and
   23 URLs. Backlog pruned of items already done (sites, Withdraw deposit 12b16bc, Web Worker 3c5185e).
 
+- [server] 12-15 (lane handed over by the owner session): `GET /metrics` (Prometheus text) with
+  JSON-RPC calls by method and result, UserOperations submitted and rejected by error code, 429s by
+  bucket, bundler balance, block, chain up, in-flight ops, agents and stored ops by state. It shares
+  /healthz's rate limit and 5 s chain cache. JSONL store compacts on start when a log has >= 2 lines
+  per record and >= 1,000 lines (temp file + fsync + rename). 65/65 JS tests; live smoke with an
+  unreachable RPC: /metrics 200, chain_up 0.
+
 ## Verified
 - [docs] Static site check (scripts in the session scratchpad): every page has one h1, a title and a description; JSON-LD parses; no missing alt text; 0 broken internal links. Markdown: 0 broken relative links in 14 files, 0 broken README anchors.
 - [docs] eth_getCode on BSC mainnet for 0xf39F…2266 and 0x7099…79C8 returns 0xef0100 8a67…408a (7702 delegation).
@@ -108,7 +115,6 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 
 ## Backlog
 - [docs] (low/low) Run `npm run check:links` in CI once Actions billing is fixed (the script exists; markdown lint still to add).
-- [server] (low/low) JSONL compaction for data/; /metrics (submitted, rejected by reason, bundler balance) if you want monitoring.
 - [code] (high/high) Run the precompile path end to end on a single-validator Parlia devnet built from bsc#3917 (PtolemyPQ after Jenner); today it is covered by the Go test in `bsc/` and a shim test.
 - [code] (med/high) A v2 factory that skips the 4.1M-gas key blob when `0x71` is live (creation ~2.8M gas). Changes bytecode, so new addresses: only worth it after PtolemyPQ activates.
 - [code] (low/med) SLH-DSA (`0x72`) once a Solidity verifier exists.
