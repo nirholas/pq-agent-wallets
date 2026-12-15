@@ -93,8 +93,20 @@ reject every signature.
 Both paths verify pure ML-DSA-44 with an empty context over the same 32-byte message, so one
 signature format (`publicKey || signature`, 3,732 bytes) works before and after the fork.
 Wallets deployed today move to the 10,000-gas precompile automatically, with no migration.
-[`bsc/contracts_pq_noble_test.go`](bsc/contracts_pq_noble_test.go) shows that the precompile
-code in #3917 accepts signatures from this repo's JS signer.
+Two Go tests check this against the precompile code in #3917:
+
+- [`bsc/contracts_pq_noble_test.go`](bsc/contracts_pq_noble_test.go): the `0x71` precompile accepts
+  signatures from this repo's JS signer.
+- [`bsc/account_precompile_test.go`](bsc/account_precompile_test.go): the compiled `PQAgentAccount`
+  runs inside BSC's own EVM with PtolemyPQ active. A UserOperation is accepted through `0x71`, with
+  `validateUserOp` at **12,735 gas** (against ~1.3M on the Solidity path), and a tampered signature is
+  rejected.
+
+```sh
+(cd contracts && forge build) && node scripts/precompile-account-vector.mjs > /tmp/v.json
+# copy bsc/account_precompile_test.go into a bsc#3917 checkout's core/vm/runtime/, then there:
+PQ_ACCOUNT_VECTOR=/tmp/v.json go test ./core/vm/runtime -run TestPQAgentAccountPrecompilePath -v
+```
 
 ## Measured gas
 

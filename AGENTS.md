@@ -24,8 +24,8 @@ server is a small bundler plus a read-only RPC proxy and the static three.js app
 | `test/` | offline JS tests (`node:test`): app, bundler, config, signer + blob (incl. a degenerate-key property test), wallet client |
 | `deployments/` | `<network>.json` deployment records; `test-fixture.json` for tests; see its README |
 | `web/` | three.js client, built with Vite |
-| `scripts/` | `deploy.mjs`, `e2e.mjs`, `check-blob.mjs`, `check-abi.mjs`, `precompile-vector.mjs`, `build-site.mjs`, `check-links.mjs` |
-| `bsc/` | Go test showing the bsc#3917 precompile accepts this repo's signatures |
+| `scripts/` | `deploy.mjs`, `e2e.mjs`, `check-blob.mjs`, `check-abi.mjs`, `precompile-vector.mjs`, `precompile-account-vector.mjs`, `build-site.mjs`, `check-links.mjs` |
+| `bsc/` | Go tests for bsc#3917: the `0x71` precompile accepts our signatures (`contracts_pq_noble_test.go`), and the compiled account validates through it in BSC's EVM (`account_precompile_test.go`, vector from `scripts/precompile-account-vector.mjs`) |
 | `site/` | public landing page and discovery files (`node scripts/build-site.mjs`) |
 
 ## Commands
@@ -53,6 +53,8 @@ Needs Node 20.19+ and Foundry.
   from `--key-file`, never from arguments.
 - **Mainnet spends real money.** `scripts/deploy.mjs` and `scripts/e2e.mjs` only broadcast with
   `--yes`. Don't run them against mainnet unless the user asked for that exact step.
+- **`deploy/oracle/route.mjs` changes live DNS and the tunnel.** It is a dry run unless given `--yes`;
+  only pass `--yes` when the user asked for that exact step.
 - **Addresses are deterministic.** Don't change `contracts/foundry.toml` compiler settings
   (solc 0.8.30, via-IR, osaka, `bytecode_hash = "none"`), the salt or contract bytecode unless
   the task is to change the deployed addresses.

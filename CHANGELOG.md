@@ -7,6 +7,12 @@ All notable changes to this project are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- `bsc/account_precompile_test.go` and `scripts/precompile-account-vector.mjs`: the compiled account
+  validates through the `0x71` precompile in BSC's EVM from bsc#3917 (12,735 gas for `validateUserOp`)
+  and rejects a tampered signature.
+- `deploy/oracle/route.mjs`: puts a hostname on the existing Cloudflare tunnel (dry run by default).
+- Withdraw also returns the agent's EntryPoint deposit (`withdrawAll`); ML-DSA work runs in a Web Worker.
+- Site: Global Privacy Control support (`/.well-known/gpc.json` and an opt-out notice); social card at 1280×640.
 - Website, SEO and agent discovery: landing page (`site/`), `llms.txt`, `llms-full.txt`,
   `AGENTS.md`, the `pq-agent-wallet` agent skill, `CITATION.cff`, `SECURITY.md`, `CONTRIBUTING.md`.
 - Community files: issue forms, PR template, `CODE_OF_CONDUCT.md`, `SUPPORT.md`, and a CI
