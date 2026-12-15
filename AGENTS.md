@@ -24,7 +24,7 @@ server is a small bundler plus a read-only RPC proxy and the static three.js app
 | `test/` | offline JS tests (`node:test`): app, bundler, config, signer + blob (incl. a degenerate-key property test), wallet client |
 | `deployments/` | `<network>.json` deployment records; `test-fixture.json` for tests; see its README |
 | `web/` | three.js client, built with Vite |
-| `scripts/` | `deploy.mjs`, `e2e.mjs`, `check-blob.mjs`, `check-abi.mjs`, `precompile-vector.mjs`, `build-site.mjs` |
+| `scripts/` | `deploy.mjs`, `e2e.mjs`, `check-blob.mjs`, `check-abi.mjs`, `precompile-vector.mjs`, `build-site.mjs`, `check-links.mjs` |
 | `bsc/` | Go test showing the bsc#3917 precompile accepts this repo's signatures |
 | `site/` | public landing page and discovery files (`node scripts/build-site.mjs`) |
 
@@ -37,6 +37,7 @@ npm run test:server                               # offline JS tests (node:test)
 npm test                                          # JS tests + blob check + contract tests
 npm run test:blob                                 # blob builder == vendored prepare.py on 10 keys (python3, no network)
 node scripts/check-abi.mjs                        # shared/abi.js matches the compiled contracts
+npm run check:links                               # relative links + #anchors in tracked Markdown (--external also fetches URLs)
 npm run build                                     # web client -> web/dist
 cp .env.example .env   # then set BUNDLER_PRIVATE_KEY; all settings are documented there
 NETWORK=bsc-fork BUNDLER_PRIVATE_KEY=0x… node server/index.js

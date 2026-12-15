@@ -58,6 +58,11 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 - [code] c13a0fd: three.js split into its own chunk via dynamic import; main bundle 833 KB -> 255 KB; a failed chunk load falls back to the no-WebGL view.
 - [code] 99ce96b: import is all-or-nothing; keys of agents another tab forgot are zeroed.
 
+- [docs] 12-15: README summaries in Japanese, Korean and Spanish (same scope as zh-CN; every language
+  links to the others). `scripts/check-links.mjs` (`npm run check:links`): relative links and GitHub
+  heading anchors in tracked Markdown, `--external` fetches URLs; currently 0 broken across 20 files and
+  23 URLs. Backlog pruned of items already done (sites, Withdraw deposit 12b16bc, Web Worker 3c5185e).
+
 ## Verified
 - [docs] Static site check (scripts in the session scratchpad): every page has one h1, a title and a description; JSON-LD parses; no missing alt text; 0 broken internal links. Markdown: 0 broken relative links in 14 files, 0 broken README anchors.
 - [docs] eth_getCode on BSC mainnet for 0xf39F…2266 and 0x7099…79C8 returns 0xef0100 8a67…408a (7702 delegation).
@@ -102,15 +107,11 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 - [code] After the mainnet deploy, verify the three contracts on BscScan (needs an Etherscan v2 API key): `cd contracts && forge verify-contract <address> src/PQAgentFactory.sol:PQAgentFactory --chain bsc --constructor-args $(cast abi-encode 'c(address,address)' 0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108 0xa3a6EA96DbD656DA696fb3cE5554066C76Cec4d0) --etherscan-api-key $ETHERSCAN_API_KEY`, and the same for `src/vendor/fireblocks/MLDSA44Verifier.sol:MLDSA44Verifier` (constructor arg: helper 0xCE015dF0E796D07A550a7d9049C1E8ACEcc4C64F). The helper is raw code and can't be source-verified; its EXTCODEHASH is pinned in the verifier.
 
 ## Backlog
-- [docs] (high/low) Deploy both Pages sites, then set GitHub homepage + social preview (see Awaiting owner).
-- [docs] (med/med) More translated READMEs (ja, ko, es) after the zh-CN summary proves useful; keep them summaries so they don't drift.
-- [docs] (low/low) Link checker + markdown lint in CI once Actions billing is fixed.
+- [docs] (low/low) Run `npm run check:links` in CI once Actions billing is fixed (the script exists; markdown lint still to add).
 - [server] (low/low) JSONL compaction for data/; /metrics (submitted, rejected by reason, bundler balance) if you want monitoring.
 - [code] (high/high) Run the precompile path end to end on a single-validator Parlia devnet built from bsc#3917 (PtolemyPQ after Jenner); today it is covered by the Go test in `bsc/` and a shim test.
-- [code] (med/med) Withdraw also returns the EntryPoint deposit (unused prefund refunds accumulate there; ~0.0001 BNB per agent at 0.05 gwei). Needs `withdrawTo` sized to the deposit left after the op's own prefund.
 - [code] (med/high) A v2 factory that skips the 4.1M-gas key blob when `0x71` is live (creation ~2.8M gas). Changes bytecode, so new addresses: only worth it after PtolemyPQ activates.
 - [code] (low/med) SLH-DSA (`0x72`) once a Solidity verifier exists.
-- [code] (low/low) ML-DSA keygen/signing in a Web Worker; it takes 8-70 ms on the main thread today.
 
 ## Ideas for other repos
 - [docs] Same community kit (issue forms, PR template, SUPPORT, CODE_OF_CONDUCT, GEMINI.md + Copilot + Cursor pointers to AGENTS.md, CI with SHA-pinned actions and a read-only token) is reusable as is: see 21f56d5.

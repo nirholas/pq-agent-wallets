@@ -10,6 +10,7 @@
     "test:server": "node --test \"test/*.test.mjs\"",
     "test:contracts": "cd contracts && forge test",
     "test:blob": "node scripts/check-blob.mjs",
+    "check:links": "node scripts/check-links.mjs",
     "deploy": "node scripts/deploy.mjs",
     "e2e": "node scripts/e2e.mjs"
   },

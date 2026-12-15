@@ -1,6 +1,6 @@
 # Post-Quantum Agent Wallets（后量子 AI 代理钱包）
 
-[English](README.md) · **简体中文**
+[English](README.md) · **简体中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md)
 
 > 本文是英文 README 的摘要。内容以[英文版](README.md)为准。
 

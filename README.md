@@ -16,7 +16,7 @@
 [![Post-quantum agent wallets: 0x71 precompile first, Solidity ML-DSA-44 fallback](site/og.jpg)](https://pq-agent-wallets.pages.dev/)
 
 
-**English** · [简体中文](README.zh-CN.md)
+**English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md)
 
 </div>
 
