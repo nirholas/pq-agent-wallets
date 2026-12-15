@@ -1,5 +1,5 @@
 # pq-agent-wallets — agent ledger
-Last run: 2026-12-14 · Status: in progress (server pass done for now)
+Last run: 2026-12-15 · Status: done for now (remaining items await the owner: funding, mainnet deploy, hosting, listings)
 
 ## Project
 ERC-4337 (EntryPoint v0.8) smart wallets for AI agents on BNB Smart Chain, owned by one
@@ -69,6 +69,10 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
   /healthz's rate limit and 5 s chain cache. JSONL store compacts on start when a log has >= 2 lines
   per record and >= 1,000 lines (temp file + fsync + rename). 65/65 JS tests; live smoke with an
   unreachable RPC: /metrics 200, chain_up 0.
+- [code] 12b16bc: Withdraw returns the EntryPoint deposit too. Unused prefund is refunded to the deposit, which Withdraw never returned (~0.0001 BNB per agent at 0.05 gwei). `withdrawAll(to)` sends balance + deposit in one op (`EntryPoint.withdrawTo` from `executeBatch`); `send()` accepts `({ balance, deposit, prefund }) => calls`, re-sized with the final prefund, and carries calldata growth into preVerificationGas; `planWithdrawAll` is pure and tested.
+- [code] 3c5185e: ML-DSA-44 KeyGen, blob and signing run in a Web Worker (`web/src/pq-worker.js`, `pq-client.js`), with a main-thread fallback; the wallet client awaits `blob()`/`sign()`, so Node scripts keep synchronous keys.
+- [code] bf68ebe: `deploy/oracle/route.mjs` adds a hostname to an existing remotely managed Cloudflare tunnel (one ingress rule before the catch-all, every other rule kept) and upserts a proxied CNAME; dry run unless `--yes`.
+- [code] This commit: `bsc/account_precompile_test.go` + `scripts/precompile-account-vector.mjs` run the compiled `PQAgentAccount` inside BSC's own EVM (`core/vm/runtime` from bsc#3917, BSC mainnet config + PtolemyPQ after Jenner) and call `validateUserOp` as EntryPoint would, with a signature from the repo's signer. The fallback verifier has no code, so acceptance can only come from 0x71.
 
 ## Verified
 - [docs] Static site check (scripts in the session scratchpad): every page has one h1, a title and a description; JSON-LD parses; no missing alt text; 0 broken internal links. Markdown: 0 broken relative links in 14 files, 0 broken README anchors.
@@ -85,11 +89,16 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 - [code] `forge test` in a clean clone: 25/25 (13 + 12 edge/fuzz, 32 fuzz runs each). `npm run test:server` 60/60, `npm run test:blob` 10 keys equal, `check-abi` OK, `vite build` OK (all on main at 99ce96b's parent + rebase).
 - [code] Slither 0.11 on `src/` (vendor, lib and tests filtered, informational/optimization excluded): 4 results, all by design. arbitrary-send-eth and calls-loop in `_call`/`executeBatch` (EntryPoint-only, ML-DSA signed); uninitialized-local `large` (starts at 0 on purpose; not touched because bytecode fixes the addresses); missing-zero-check on `pkBlob` (only the factory creates accounts, with the blob it just deployed).
 - [code] BSC mainnet fork (publicnode, fresh keys funded with anvil_setBalance because anvil defaults carry 7702 code on BSC), server from main with the hardened bundler: `scripts/e2e.mjs` end to end (creation 6.88M/6.85M gas, payments 1.39M). Playwright with the real CSP active (wallet RPC via exposeFunction): malformed import refused, spawn, fund (wallet moved from chain 0x1 to 0x38 first), deploy, pay (payer excluded from recipients), ERC-1271 sign-and-verify returns Valid, disconnect. Export -> forget -> mixed file refused -> re-import restores the same address. Mobile 390x844: no horizontal overflow. Split bundle: scene chunk loads, agents render, no console errors.
+- [code] (12-15) Account in BSC's EVM with PtolemyPQ active: valid ML-DSA-44 signature accepted through 0x71, `validateUserOp` 12,735 gas (vs ~1.3M on the Solidity path), tampered signature rejected, `precompileLive()` true. Before activation: `precompileLive()` false and the signature is refused (the code-less fallback makes `validateUserOp` revert, i.e. AA23; with a real verifier it is AA24).
+- [code] (12-15) withdrawAll: 2 forge tests against EntryPoint v0.8 (deposit above and below the prefund: recipient gets exactly the plan, balance 0, only this op's unused prefund stays), 3 JS tests. Fork e2e: both agents end at 0 BNB with only the last op's unused prefund in the deposit. Playwright with the CSP on: the key worker loads, an ERC-1271 signature made in it verifies on-chain, Withdraw everything leaves the agent at 0 wei, no console errors.
+- [code] (12-15) route.mjs dry run, read-only, against the live account: tunnel three-ws-origin would get `pq.three.ws -> http://pq-agents:8787` as rule 5 of 5 (catch-all last) and a proxied CNAME in zone three.ws. Nothing applied.
 
 ## Failed
 - [server] First fork run used anvil key 1 as the bundler and lost 431,018,927 wei (exactly the 4 tx costs): 0x7099…79C8 carries EIP-7702 sweeper code on BSC mainnet, so EntryPoint's repayments were swept. Fork artifact, not a code bug; README now uses a fresh key (e1bfc59).
 - [server] `~/pq-agent-wallets/node_modules` (shared tree) is broken: `viem` symlinks into another session's scratchpad that lacks `abitype`, so forge FFI tests fail there. Left alone; a clean `npm ci` fixes it.
 - [code] Two Playwright screenshots timed out at 120 s while the machine sat at load 37-70 (other sessions' builds); the flows themselves passed, and screenshots were made non-fatal in the test harness.
+- [code] (12-15) First run of the account-in-EVM test expected the pre-fork case to return 1; with no code at the fallback verifier Solidity reverts in the caller while decoding the empty return, which try/catch cannot catch. The op is refused either way; the test now asserts 'not accepted'. On a real deployment the verifier always has code.
+- [code] (12-15) This Cloud Shell rebooted twice during the run and wiped /tmp, losing uncommitted work once; files are now pushed before long jobs.
 
 ## Skipped
 - [docs] CODEOWNERS → single maintainer, adds nothing.
@@ -112,10 +121,11 @@ and account, factory callable only via SenderCreator, no upgrade path, no owner 
 - [server] Mainnet deploy, needs the funded operator key (~/.config/pq-agent-wallets/operator.env, unfunded) and your go-ahead for unaudited verifier code:
   `node scripts/deploy.mjs --network bsc-mainnet --rpc https://bsc-dataseed.bnbchain.org --key-file ~/.config/pq-agent-wallets/operator.env` (dry run prints cost), then add `--yes`, commit `deployments/bsc-mainnet.json`, then `sudo bash /opt/pq-agents/up.sh` on the Oracle VM (already sets TRUST_PROXY=cloudflare).
 - [code] After the mainnet deploy, verify the three contracts on BscScan (needs an Etherscan v2 API key): `cd contracts && forge verify-contract <address> src/PQAgentFactory.sol:PQAgentFactory --chain bsc --constructor-args $(cast abi-encode 'c(address,address)' 0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108 0xa3a6EA96DbD656DA696fb3cE5554066C76Cec4d0) --etherscan-api-key $ETHERSCAN_API_KEY`, and the same for `src/vendor/fireblocks/MLDSA44Verifier.sol:MLDSA44Verifier` (constructor arg: helper 0xCE015dF0E796D07A550a7d9049C1E8ACEcc4C64F). The helper is raw code and can't be source-verified; its EXTCODEHASH is pinned in the verifier.
+- [code] Hosting after the mainnet deploy: on the Oracle VM `sudo bash /opt/pq-agents/up.sh`, then from a machine with the Cloudflare token: `CF_API_TOKEN=… CF_ACCOUNT_ID=… node deploy/oracle/route.mjs --tunnel three-ws-origin --hostname pq.three.ws` (dry run shows the plan), then add `--yes`. Pick another hostname if you prefer.
 
 ## Backlog
 - [docs] (low/low) Run `npm run check:links` in CI once Actions billing is fixed (the script exists; markdown lint still to add).
-- [code] (high/high) Run the precompile path end to end on a single-validator Parlia devnet built from bsc#3917 (PtolemyPQ after Jenner); today it is covered by the Go test in `bsc/` and a shim test.
+- [code] (med/high) A live single-validator Parlia devnet from bsc#3917 for the full bundler -> EntryPoint -> 0x71 flow. The account's precompile path itself is now proven in BSC's EVM (`bsc/account_precompile_test.go`); what remains is network plumbing (system-contract genesis, validator keys), so value is lower.
 - [code] (med/high) A v2 factory that skips the 4.1M-gas key blob when `0x71` is live (creation ~2.8M gas). Changes bytecode, so new addresses: only worth it after PtolemyPQ activates.
 - [code] (low/med) SLH-DSA (`0x72`) once a Solidity verifier exists.
 
